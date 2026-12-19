@@ -521,6 +521,21 @@ class ContractRow:
 	var items: Array[Dictionary] = []
 
 var _contract_rows: Dictionary = {} # contract_id -> ContractRow
+
+
+## The first Trial button on the Active tab, scrolled into view - the
+## tutorial points at it. Null before any contract row exists.
+func reveal_first_trial_button(scroll_to: bool = true) -> Button:
+	for row: ContractRow in _contract_rows.values():
+		if not row.items.is_empty() and row.items[0].has("trial"):
+			var button: Button = row.items[0].trial
+			var scroll := contracts_list.get_parent()
+			while scroll != null and not scroll is ScrollContainer:
+				scroll = scroll.get_parent()
+			if scroll != null and scroll_to:
+				(scroll as ScrollContainer).ensure_control_visible(button)
+			return button
+	return null
 var _contracts_empty_label: Label = null
 var _reputation_label: Label
 var _revert_label: Label

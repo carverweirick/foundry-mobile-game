@@ -77,7 +77,7 @@ func _check_unlocks() -> void:
 
 
 func _first_part_shipped() -> bool:
-	return GameData.sales_total_parts + int(counters.get("trials_retired", 0)) > 0 or not GameData.technicians.is_empty()
+	return GameData.sales_total_parts + int(counters.get("trials_retired", 0)) > 0 or has_floor_crew()
 
 
 func _first_contract_done() -> bool:
@@ -143,7 +143,7 @@ func metric(name: String) -> int:
 		"factory_level": return GameData.factory_level
 		"reputation": return GameData.reputation
 		"printers": return GameData.owned_printer_count
-		"technicians": return GameData.technicians.filter(func(t): return not t.is_engineer).size()
+		"technicians": return GameData.technicians.filter(func(t): return not t.is_engineer and not t.is_founder).size()
 		"engineers": return GameData.engineers().size()
 		"night_shift_gold": return lifetime_night_shift_gold
 		"parts_reached_ship": return GameData.sales_total_parts + int(counters.get("trials_retired", 0))
@@ -270,12 +270,7 @@ func _queue_with_gold(contract: Contract, index: int, is_trial: bool, virgin: bo
 func _sales_rep_step() -> void:
 	if not GameData.has_free_contract_slot():
 		return
-	var has_technician := false
-	for tech in GameData.technicians:
-		if not tech.is_engineer:
-			has_technician = true
-			break
-	if not has_technician:
+	if not has_floor_crew():
 		return
 	var best: Contract = null
 	var best_score := -1.0
@@ -568,7 +563,7 @@ func mastery_multiplier() -> float:
 
 func has_floor_crew() -> bool:
 	for tech in GameData.technicians:
-		if not tech.is_engineer:
+		if not tech.is_engineer and not tech.is_founder:
 			return true
 	return false
 
@@ -622,6 +617,33 @@ func collect_night_shift() -> Dictionary:
 var lifetime_night_shift_gold: int = 0
 
 
+# --- Tutorial state (the Tutorial node in main.tscn drives the steps) ----------
+
+## Step index into Tutorial.STEPS; tutorial_done once finished or skipped.
+var tutorial_step: int = 0
+var tutorial_done: bool = false
+## The tutorial's first part never rolls a defect (design doc Section 1:
+## "well trodden work the company has done a hundred times").
+var tutorial_safe_part_id: int = -1
+
+
+## GameData.register_part() calls this for every new part.
+func on_part_created(part: Part) -> void:
+	if not tutorial_done and tutorial_safe_part_id < 0:
+		tutorial_safe_part_id = part.part_id
+
+
+func is_tutorial_safe(part: Part) -> bool:
+	return part != null and part.part_id == tutorial_safe_part_id
+
+
+func finish_tutorial() -> void:
+	tutorial_done = true
+	var founder := GameData.founder()
+	if founder != null:
+		GameData.remove_technician(founder)
+
+
 # --- Saving -------------------------------------------------------------------
 
 func reset_for_new_game() -> void:
@@ -641,6 +663,9 @@ func reset_for_new_game() -> void:
 	daily_day = ""
 	daily_orders = []
 	daily_bonus_claimed = false
+	tutorial_step = 0
+	tutorial_done = false
+	tutorial_safe_part_id = -1
 
 
 func to_save_dict() -> Dictionary:
@@ -658,6 +683,9 @@ func to_save_dict() -> Dictionary:
 		"daily_day": daily_day,
 		"daily_orders": daily_orders.duplicate(true),
 		"daily_bonus_claimed": daily_bonus_claimed,
+		"tutorial_step": tutorial_step,
+		"tutorial_done": tutorial_done,
+		"tutorial_safe_part_id": tutorial_safe_part_id,
 	}
 
 
@@ -666,6 +694,7 @@ func load_from_dict(data) -> void:
 	reset_for_new_game()
 	if typeof(data) != TYPE_DICTIONARY:
 		unlock_all()
+		tutorial_done = true
 		for goal in GOALS:
 			if goal_claimable(goal):
 				_goals_announced[goal.id] = true
@@ -696,5 +725,8 @@ func load_from_dict(data) -> void:
 		order.target = int(order.target)
 		order.start = int(order.start)
 	daily_bonus_claimed = bool(data.get("daily_bonus_claimed", false))
+	tutorial_step = int(data.get("tutorial_step", 0))
+	tutorial_done = bool(data.get("tutorial_done", true))
+	tutorial_safe_part_id = int(data.get("tutorial_safe_part_id", -1))
 	automation_changed.emit()
 	goals_changed.emit()

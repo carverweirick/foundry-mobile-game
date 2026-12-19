@@ -16,9 +16,16 @@ class_name TouchScroll
 
 static func watch(root: Control) -> void:
 	_apply_recursive(root)
-	root.get_tree().node_added.connect(func(node: Node):
+	var tree := root.get_tree()
+	var on_added := func(node: Node):
 		if node is BaseButton and is_instance_valid(root) and root.is_ancestor_of(node):
-			_apply(node))
+			_apply(node)
+	tree.node_added.connect(on_added)
+	# A freed root (a closed popup) must not leave its watcher behind - the
+	# lambda's capture would be dead and error on every node added.
+	root.tree_exiting.connect(func():
+		if tree.node_added.is_connected(on_added):
+			tree.node_added.disconnect(on_added), CONNECT_ONE_SHOT)
 
 
 static func _apply_recursive(node: Node) -> void:

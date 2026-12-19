@@ -45,6 +45,8 @@ func setup(p_tree: SceneTree, p_main: Node, args: Dictionary) -> void:
 func step_frame() -> bool:
 	if _step_count == 0:
 		_begin()
+	if style == "tutorial" and not Progression.tutorial_done:
+		return _tutorial_frame()
 	GameData.debug_sim_speed = 0.0
 	GameData.is_catching_up = true
 	for i in STEPS_PER_FRAME:
@@ -66,12 +68,123 @@ func step_frame() -> bool:
 func _begin() -> void:
 	seed(seed_value)
 	_step_count = 1
+	if style != "tutorial":
+		Progression.tutorial_done = true
 	if style in ["tech1", "team", "grow", "idle"]:
 		_hire(false)
 	if style in ["team", "grow", "idle"]:
 		_hire(true)
 	if GameData.has_method("bot_begin_hook"):
 		GameData.bot_begin_hook(style)
+
+
+# --- Tutorial style: plays the founder tutorial through its own UI hooks, a
+# few simulated seconds per frame so the Tutorial node sees every step, then
+# carries on as tech1.
+
+const TUTORIAL_STEPS_PER_FRAME := 8 # 2 simulated seconds
+const TUTORIAL_TIMEOUT_MIN := 45.0
+var _tut_acted := -1
+var _tut_card_checked := false
+
+
+func _tutorial_frame() -> bool:
+	var tutorial: Tutorial = main.tutorial
+	if tutorial == null or not is_instance_valid(tutorial):
+		metrics["tutorial_error"] = "no tutorial node"
+		Progression.tutorial_done = true
+		return false
+	var index := Progression.tutorial_step
+	if index < Tutorial.STEPS.size():
+		var id: String = Tutorial.STEPS[index].id
+		if not metrics.has("tutorial_steps"):
+			metrics["tutorial_steps"] = {}
+		if not metrics.tutorial_steps.has(id):
+			metrics.tutorial_steps[id] = snappedf(elapsed / 60.0, 0.1)
+		if _tut_acted != index and tutorial._step_started == index:
+			_tut_acted = index
+			_tutorial_act(tutorial, id)
+		elif Tutorial.STEPS[index].get("modal", false):
+			_press_modal(tutorial) # the modal may appear a frame late
+	var part := tutorial.safe_part()
+	if part != null and part.is_defective:
+		metrics["tutorial_safe_part_defective"] = true
+	if GameData.founder() != null:
+		metrics["founder_seen"] = true
+	if elapsed / 60.0 > TUTORIAL_TIMEOUT_MIN:
+		metrics["tutorial_error"] = "timed out at step %d" % index
+		tutorial.skip_tutorial()
+	GameData.debug_sim_speed = 0.0
+	GameData.is_catching_up = true
+	for i in TUTORIAL_STEPS_PER_FRAME:
+		GameData.simulate(STEP)
+		elapsed += STEP
+		_step_count += 1
+	GameData.is_catching_up = false
+	_track()
+	if Progression.tutorial_done:
+		metrics["tutorial_done_min"] = snappedf(elapsed / 60.0, 0.1)
+		metrics["founder_after"] = GameData.founder() != null
+		metrics["technicians_after"] = GameData.technicians.size()
+	if elapsed >= minutes * 60.0:
+		_finish()
+		return true
+	return false
+
+
+func _tutorial_act(tutorial: Tutorial, id: String) -> void:
+	var printer: Station = GameData.station_by_id.get("printing_1")
+	match id:
+		"intro", "founder", "retire", "goals":
+			_press_modal(tutorial)
+		"open_contracts":
+			main.contracts_overlay.toggle()
+		"accept":
+			for offer in GameData.contract_offers:
+				if GameData.offer_blocker(offer) == "" and GameData.accept_contract_offer(offer):
+					break
+		"trial":
+			var contract: Contract = GameData.get_active_contracts()[0]
+			GameData.queue_print_orders(contract, 0, true, 1)
+			main.contracts_overlay.close()
+		"printer":
+			main._focus_station(printer, true)
+		"start":
+			printer.queue_new_part()
+			main.station_detail_menu.close()
+		"collect":
+			printer.collect_ready_part()
+		"send":
+			main.board_overlay.toggle()
+			for part in GameData.held_parts.duplicate():
+				var target: Station = GameData.station_by_id.get(GameData.next_station_id_for(part))
+				if target != null and target.can_accept_part():
+					GameData.release_held_part(part)
+					target.receive_part(part)
+			main.board_overlay.close()
+		"watch":
+			var contract: Contract = GameData.get_active_contracts()[0]
+			GameData.queue_print_orders(contract, 0, true, 2)
+		"hire":
+			_hire(false)
+
+
+func _press_modal(tutorial: Tutorial) -> void:
+	var modal = tutorial._modal
+	if modal == null or not is_instance_valid(modal):
+		return
+	for node in modal.find_children("*", "Button", true, false):
+		var button := node as Button
+		if button.text != "Skip tutorial":
+			button.pressed.emit()
+			break
+	# "Show the card" opens the part's Traveler Card - check it built, close it.
+	if not _tut_card_checked:
+		for child in main.get_children():
+			if child is TravelerCard:
+				_tut_card_checked = true
+				metrics["traveler_card"] = (child as TravelerCard)._where_label.text
+				child.close()
 
 
 func _hire(engineer: bool) -> bool:

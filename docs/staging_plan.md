@@ -32,7 +32,7 @@ Prestige is deferred to the full incremental rework.
 - [x] M2 Automation: Keep running, Sales Rep, NC default disposition
 - [x] M3 Night shift + offline window + recap screen
 - [x] M4 Goals + unlock gating + daily orders
-- [ ] M5 Onboarding: founder, zero-risk first part, Traveler Card
+- [x] M5 Onboarding: founder, zero-risk first part, Traveler Card (tutorial bot: done in ~9 sim-min, 3/3 seeds)
 - [ ] M6 Audio
 - [ ] M7 Idle upgrades card + balance pass
 - [ ] M8 Remaining design doc features (recurring flagships, performance bonuses, tier flavor, settings, ...)

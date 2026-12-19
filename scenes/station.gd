@@ -1738,7 +1738,7 @@ func _gain_worker_experience(part: Part) -> void:
 ## which one matters isn't known until the category roll itself.
 func _roll_defect_outcome(part: Part) -> int: # GameData.DefectCategory
 	var base_risk := GameData.base_defect_risk_for(station_id)
-	if base_risk <= 0.0:
+	if base_risk <= 0.0 or Progression.is_tutorial_safe(part):
 		return GameData.DefectCategory.NONE
 	match GameData.debug_defect_mode:
 		GameData.DebugDefectMode.NONE:

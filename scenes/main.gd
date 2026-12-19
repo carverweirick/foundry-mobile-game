@@ -798,6 +798,10 @@ func _spawn_stations() -> void:
 ## existence at once rather than one hire at a time.
 func _finish_save_boot() -> void:
 	SaveManager.apply_pending_save()
+	if not Progression.tutorial_done:
+		tutorial = Tutorial.new()
+		tutorial.main = self
+		add_child(tutorial)
 	SaveManager.catchup_started.connect(_on_catchup_started, CONNECT_ONE_SHOT)
 	SaveManager.run_offline_catchup()
 	# Night shift pay left uncollected (app closed on the recap) and no recap
@@ -817,6 +821,7 @@ func _on_catchup_started(away: float) -> void:
 
 
 var _recap: RecapScreen = null
+var tutorial: Tutorial = null
 
 
 ## Called immediately (buy_printer() succeeding) rather than requiring a

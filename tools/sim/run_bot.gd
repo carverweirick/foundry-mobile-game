@@ -1,7 +1,7 @@
 extends SceneTree
 ## Headless playthrough bot launcher. Usage (from the project root):
 ##   godot --headless --script res://tools/sim/run_bot.gd -- style=tech1 minutes=90 seed=1
-## Styles: solo, tech1, team, grow. Prints one JSON line prefixed "BOT_RESULT ".
+## Styles: solo, tech1, team, grow, idle, tutorial (plays the founder tutorial, then tech1). Prints one JSON line prefixed "BOT_RESULT ".
 ## Run it with a fresh HOME (tools/sim/bot.sh does) so it never loads a real
 ## save. bot.gd is loaded at runtime so its bare autoload names compile.
 

@@ -548,6 +548,10 @@ func _refresh_selected() -> void:
 		_selected_signature = signature
 		MenuLayout.clear(_selected_actions)
 		_add_defect_fix_buttons(_selected_actions, part)
+		var card_button := UiKit.button("Card", "st_info")
+		card_button.tooltip_text = "Open this part's Traveler Card - where it is and where it goes next"
+		card_button.pressed.connect(func() -> void: TravelerCard.open(part, get_tree().current_scene))
+		_selected_actions.add_child(card_button)
 
 
 ## Parts in Awaiting Transfer bound here, defective first. Rebuilt only

@@ -30,6 +30,8 @@ signal attention_requested(item: Dictionary)
 ## A tap on an unlock/goal banner; `open_id` names the menu to open
 ## ("team", "factory", "contracts", "nc", "goals" or "").
 signal banner_tapped(open_id: String)
+## Re-laid out (viewport resize, safe area, bottom_reserve change).
+signal layout_changed()
 
 const BAR_HEIGHT: float = 20.0
 const RAIL_WIDTH: float = 62.0
@@ -90,6 +92,11 @@ var _rail_buttons: Array[Button] = []
 ## Parallel to _rail_buttons: the Progression feature id that shows each tile
 ## ("" = always shown).
 var _rail_features: Array[String] = []
+## Height kept free at the bottom of the screen (the tutorial's coach bubble);
+## the panel slot and the Station Detail Menu stop above it.
+var bottom_reserve: float = 0.0
+## Where a bottom strip of bottom_reserve height goes, set by _layout().
+var coach_rect: Rect2 = Rect2()
 var _goals_button: Button
 var _goals_count_label: Label
 var _goals_overlay: OverlayBase = null
@@ -197,7 +204,7 @@ func _process(delta: float) -> void:
 		_rail.visible = not _station_detail_menu.panel.visible
 	# A floor tool, not a menu one - and the bottom-left corner is under the
 	# panel slot on narrower screens - so it steps aside while a menu is open.
-	_attention_button.visible = not _any_menu_open()
+	_attention_button.visible = not _any_menu_open() and bottom_reserve <= 0.0
 	if not _attention_button.visible:
 		_attention_toast.visible = false
 	_goals_button.visible = _attention_button.visible
@@ -562,6 +569,7 @@ func _layout() -> void:
 	var bar_bottom: float = _bar.position.y + maxf(BAR_HEIGHT, _bar.get_combined_minimum_size().y)
 
 	var top: float = bar_bottom + EDGE_GAP
+	var panel_bottom: float = bottom - bottom_reserve
 	_rail.position = Vector2(right - RAIL_WIDTH, top)
 	_rail.size = Vector2(RAIL_WIDTH, bottom - top)
 	# A quarter of the rail each, whether 2 or 4 tiles are unlocked so far.
@@ -571,7 +579,7 @@ func _layout() -> void:
 
 	var slot_right: float = _rail.position.x - EDGE_GAP
 	var slot_left: float = maxf(left + EDGE_GAP, slot_right - PANEL_MAX_WIDTH)
-	var slot := Rect2(slot_left, top, slot_right - slot_left, bottom - top)
+	var slot := Rect2(slot_left, top, slot_right - slot_left, panel_bottom - top)
 	for overlay in _slot_overlays:
 		overlay.set_panel_rect(slot)
 
@@ -590,7 +598,17 @@ func _layout() -> void:
 	if _station_detail_menu != null:
 		var sdm_panel: Control = _station_detail_menu.panel
 		sdm_panel.position = Vector2(left + EDGE_GAP, top)
-		sdm_panel.size.y = bottom - top
+		sdm_panel.size.y = panel_bottom - top
+	var coach_left: float = maxf(left, corner) + EDGE_GAP
+	coach_rect = Rect2(coach_left, panel_bottom + EDGE_GAP, slot_right - coach_left, maxf(0.0, bottom_reserve - EDGE_GAP))
+	layout_changed.emit()
+
+
+func set_bottom_reserve(height: float) -> void:
+	if bottom_reserve == height:
+		return
+	bottom_reserve = height
+	_layout()
 
 
 ## Device safe-area insets converted into logical viewport px.

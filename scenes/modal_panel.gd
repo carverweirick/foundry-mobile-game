@@ -43,6 +43,10 @@ func _init(border_key: String = "gold") -> void:
 
 func _ready() -> void:
 	get_viewport().size_changed.connect(_layout)
+	# Wrapped text only knows its height once laid out at the final width,
+	# so re-fit whenever the body's minimum changes (no loop: the card's own
+	# size never changes the body's width after the first pass).
+	body.minimum_size_changed.connect(relayout)
 	_layout.call_deferred()
 	TouchScroll.watch(card)
 
@@ -61,6 +65,7 @@ func _layout() -> void:
 		# Scrolling: keep the text clear of the scroll bar.
 		body.custom_minimum_size.x = width - 30.0
 	scroll.custom_minimum_size = Vector2(width - 16.0, height - 16.0)
+	card.reset_size()
 	card.size = Vector2(width, height)
 	card.position = ((view - card.size) * 0.5).round()
 

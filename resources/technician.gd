@@ -408,12 +408,17 @@ var _next_suppress_seconds: float = BOUNCE_SUPPRESS_SECONDS
 ## and debugging, not gameplay.
 var bounce_breaks: int = 0
 
+## The outgoing founder, who carries the tutorial's first part through the
+## shop and then steps back (staging onboarding). Unpaid, never in the
+## applicant pool, doesn't count as crew for goals or the night shift. Saved.
+var is_founder: bool = false
+
 var hire_cost: int:
 	get: return TIER_HIRE_COST[skill_tier]
 
 ## Grows with tenure - see WAGE_TENURE_GROWTH_RATE's own comment above.
 var wage: int:
-	get: return roundi(TIER_WAGE[skill_tier] * (1.0 + WAGE_TENURE_GROWTH_RATE * factory_levels_stuck_with_you))
+	get: return 0 if is_founder else roundi(TIER_WAGE[skill_tier] * (1.0 + WAGE_TENURE_GROWTH_RATE * factory_levels_stuck_with_you))
 
 ## Shrinks (better) with tenure, floored at SENIORITY_DEFECT_MULTIPLIER_FLOOR
 ## so a long-tenured worker still isn't literally risk-free.
@@ -834,6 +839,7 @@ func to_dict() -> Dictionary:
 		"interact_elapsed": _interact_elapsed,
 		"carried_part_ids": carried_ids,
 		"assigned_contract_ids": assigned_contract_ids.duplicate(),
+		"is_founder": is_founder,
 	}
 
 
@@ -858,6 +864,7 @@ static func from_dict(data: Dictionary) -> Technician:
 	tech.has_real_position = bool(data.get("has_real_position",
 		tech.current_station_id != "" or tech.is_traveling))
 	tech.is_interacting = bool(data.get("is_interacting", false))
+	tech.is_founder = bool(data.get("is_founder", false))
 	tech._interact_elapsed = float(data.get("interact_elapsed", 0.0))
 
 	# Typed Array[String] - a plain .duplicate() off JSON would hand back an

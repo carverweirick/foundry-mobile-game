@@ -612,6 +612,52 @@ func hire_applicant(applicant: Technician) -> bool:
 	return true
 
 
+const FOUNDER_NAME := "Ellis Vance"
+
+
+## The founder joins the floor for the tutorial's first part (staging
+## onboarding): a skilled, unpaid Technician covering every station.
+func add_founder() -> Technician:
+	for tech in technicians:
+		if tech.is_founder:
+			return tech
+	var founder := Technician.new()
+	founder.technician_name = FOUNDER_NAME
+	founder.skill_tier = Technician.SkillTier.SENIOR_TECHNICIAN
+	founder.role = Technician.StaffRole.TECHNICIAN
+	founder.is_founder = true
+	founder.roll_department_skills()
+	founder.routing_strategy = Technician.RoutingStrategy.PUSH_THROUGH
+	technicians.append(founder)
+	cover_all_stations(founder)
+	technician_updated.emit(founder)
+	return founder
+
+
+func founder() -> Technician:
+	for tech in technicians:
+		if tech.is_founder:
+			return tech
+	return null
+
+
+## Takes a worker off the floor for good: whatever they carry goes to
+## Awaiting Transfer, every station forgets them. Used when the founder
+## steps back after the tutorial.
+func remove_technician(tech: Technician) -> void:
+	for part in tech.carried_parts.duplicate():
+		tech.carried_parts.erase(part)
+		part.status = Part.Status.READY_TO_ROUTE
+		hold_part(part)
+	for station: Station in station_by_id.values():
+		if station.assigned_technicians.has(tech) or station.active_worker == tech or station.incoming_technician == tech:
+			station.unassign_technician(tech)
+	if nc_pickup_incoming == tech:
+		nc_pickup_incoming = null
+	technicians.erase(tech)
+	technician_updated.emit(tech)
+
+
 ## Every technician is responsible for every station (user decision,
 ## 2026-10-03 - "remove the responsibility mapping from the user"). There is
 ## no assignment UI any more; this runs on hire and on load. Engineers own
@@ -996,6 +1042,7 @@ func try_spend_with_gems(amount: int) -> bool:
 
 
 func register_part(part: Part) -> void:
+	Progression.on_part_created(part)
 	active_parts.append(part)
 
 
