@@ -214,6 +214,7 @@ const TECHNICIAN_SPRITE_OFFSET: Vector2 = Vector2(100.0, 32.0)
 @onready var settings_overlay: SettingsOverlay = $SettingsOverlay
 @onready var admin_overlay: AdminOverlay = $AdminOverlay
 @onready var nc_overlay: NcOverlay = $NcOverlay
+var goals_overlay: GoalsOverlay
 
 var _nc_shelf: NcShelf
 var _nc_shelf_label: Label
@@ -315,9 +316,11 @@ func _ready() -> void:
 	# the moment it opens - close every other one in response so exactly one
 	# is ever visible. Generic over _overlays rather than one hardcoded
 	# .connect() block per pair (see that array's own comment for why).
+	goals_overlay = load("res://scenes/goals_overlay.tscn").instantiate()
+	add_child(goals_overlay)
 	_overlays = [
 		contracts_overlay, board_overlay, staff_overlay, factory_overlay,
-		settings_overlay, admin_overlay, nc_overlay,
+		settings_overlay, admin_overlay, nc_overlay, goals_overlay,
 		station_detail_menu,
 	]
 	for overlay in _overlays:
@@ -328,10 +331,12 @@ func _ready() -> void:
 	hud.bind([
 		[contracts_overlay, "Contracts", "contracts"],
 		[board_overlay, "Board", "dashboard"],
-		[staff_overlay, "Team", "staff"],
-		[factory_overlay, "Factory", "factory"],
+		[staff_overlay, "Team", "staff", "team"],
+		[factory_overlay, "Factory", "factory", "factory"],
 	], settings_overlay, station_detail_menu)
 	hud.bind_admin(admin_overlay)
+	hud.bind_goals(goals_overlay)
+	hud.banner_tapped.connect(_on_banner_tapped)
 	hud.add_slot_overlay(nc_overlay)
 	hud.attention_requested.connect(_on_attention_requested)
 	board_overlay.station_requested.connect(func(station): _focus_station(station, true))
@@ -361,6 +366,20 @@ func _on_attention_requested(item: Dictionary) -> void:
 			return
 	if item.station != null:
 		_focus_station(item.station, false)
+
+
+## An unlock or goal banner was tapped: open the menu it's about.
+func _on_banner_tapped(open_id: String) -> void:
+	for overlay in _overlays:
+		overlay.close()
+	match open_id:
+		"team": staff_overlay.toggle()
+		"factory": factory_overlay.toggle()
+		"goals": goals_overlay.toggle()
+		"nc": _focus_nc_shelf()
+		"contracts":
+			contracts_overlay.toggle()
+			contracts_overlay.get_node("Panel/TabContainer").current_tab = 1
 
 
 ## Pans (and if needed zooms) the camera to a station and pulses it; with
@@ -479,9 +498,14 @@ func _update_floor_labels() -> void:
 		_nc_shelf_label.visible = false
 		return
 
+	# Progressive gating: the shelf appears with the first defect.
+	_nc_shelf.visible = Progression.is_unlocked("nc")
+	if not _nc_shelf.visible:
+		_nc_shelf_label.visible = false
 	_nc_shelf_label.text = _nc_shelf.label_text()
 	var shelf_label_pos := _nc_shelf.position + Vector2(-NcShelf.SIZE.x * 0.5, NcShelf.SIZE.y * 0.5 + NcShelf.MARKER_SIZE.y + 6.0)
-	_place_and_maybe_show_label(_nc_shelf_label, canvas_transform * shelf_label_pos, accepted_rects)
+	if _nc_shelf.visible:
+		_place_and_maybe_show_label(_nc_shelf_label, canvas_transform * shelf_label_pos, accepted_rects)
 
 	for id: String in _stations_by_id.keys():
 		var station: Station = _stations_by_id[id]
@@ -516,7 +540,7 @@ func _update_floor_badges(canvas_transform: Transform2D) -> void:
 	elif not GameData.nc_shelf.is_empty():
 		shelf_kind = "running" # being diagnosed
 	var shelf_corner := _nc_shelf.position + Vector2(NcShelf.SIZE.x * 0.5, -NcShelf.SIZE.y * 0.5)
-	_show_badge(_nc_shelf_badge, shelf_kind, canvas_transform * shelf_corner, pulse)
+	_show_badge(_nc_shelf_badge, shelf_kind if _nc_shelf.visible else "", canvas_transform * shelf_corner, pulse)
 
 
 func _make_badge() -> TextureRect:
@@ -1021,7 +1045,7 @@ func _close_topmost_overlay() -> bool:
 ## space, see Station.get_click_rect()) against a world-space tap position,
 ## opening the detail popup for whichever one contains it first.
 func _try_click_station(world_pos: Vector2) -> void:
-	if _nc_shelf.get_click_rect().has_point(world_pos - _nc_shelf.position):
+	if _nc_shelf.visible and _nc_shelf.get_click_rect().has_point(world_pos - _nc_shelf.position):
 		_focus_nc_shelf()
 		return
 	for station: Station in _stations_by_id.values():

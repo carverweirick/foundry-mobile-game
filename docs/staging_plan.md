@@ -31,7 +31,7 @@ Prestige is deferred to the full incremental rework.
 - [x] M1 Familiarity grows per part, mastery defined
 - [x] M2 Automation: Keep running, Sales Rep, NC default disposition
 - [x] M3 Night shift + offline window + recap screen
-- [ ] M4 Goals + unlock gating + daily orders
+- [x] M4 Goals + unlock gating + daily orders
 - [ ] M5 Onboarding: founder, zero-risk first part, Traveler Card
 - [ ] M6 Audio
 - [ ] M7 Idle upgrades card + balance pass

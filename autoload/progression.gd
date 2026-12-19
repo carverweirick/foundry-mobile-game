@@ -20,17 +20,28 @@ signal feature_unlocked(feature_id: String)
 var unlocked: Dictionary = {}
 
 ## Every feature that starts hidden, in the order a new player meets them.
-## "when" names a predicate method below. Kept as data so the Goals list
-## (and the founder's tutorial lines) can describe the same milestones.
+## "when" names a predicate method below; "open" is the menu a banner tap
+## opens. Kept as data so Goals and the founder's lines describe the same
+## milestones. Staggered so a new player meets one new thing at a time.
 const UNLOCKS := [
-	{"id": "keep_running", "name": "Keep running", "when": "_first_contract_done",
-		"text": "Contracts can now queue their own parts. Tap Auto on a contract."},
-	{"id": "night_shift", "name": "Night shift", "when": "_first_contract_done",
-		"text": "While you're away, your crew keeps a night shift going and you collect what it earned."},
-	{"id": "nc_auto", "name": "NC auto-decide", "when": "_first_defect_seen",
+	{"id": "team", "name": "Team", "when": "_first_part_shipped", "open": "team",
+		"text": "Hire Technicians - they walk the floor and run stations for you."},
+	{"id": "night_shift", "name": "Night shift", "when": "has_floor_crew", "open": "",
+		"text": "With a crew on staff, the shop keeps earning while you're away."},
+	{"id": "nc", "name": "NC shelf", "when": "_first_defect_seen", "open": "nc",
+		"text": "Defective parts now go to the NC shelf - scrap them, or rework them to learn."},
+	{"id": "factory", "name": "Factory", "when": "_first_contract_done", "open": "factory",
+		"text": "Upgrade stations, buy printers and level up the factory."},
+	{"id": "keep_running", "name": "Keep running", "when": "_first_contract_done", "open": "contracts",
+		"text": "Contracts can queue their own parts. Turn Auto on for a contract."},
+	{"id": "nc_auto", "name": "NC auto-decide", "when": "_first_diagnosis", "open": "nc",
 		"text": "Defective parts can be decided for you: rework if it teaches, scrap if not."},
-	{"id": "sales_rep", "name": "Sales Rep", "when": "_factory_level_2",
+	{"id": "daily", "name": "Daily orders", "when": "_second_contract_done", "open": "goals",
+		"text": "Three small orders a day for gems. Miss a day and nothing is lost."},
+	{"id": "sales_rep", "name": "Sales Rep", "when": "_factory_level_2", "open": "contracts",
 		"text": "Your Sales Rep accepts new contracts when a slot frees up."},
+	{"id": "gems", "name": "Gems", "when": "_has_gems", "open": "",
+		"text": "Gems are rare - from on-time bigger contracts, level-ups, goals and daily orders. They cover gold you're short."},
 ]
 
 
@@ -65,11 +76,16 @@ func _check_unlocks() -> void:
 			unlock(entry.id)
 
 
+func _first_part_shipped() -> bool:
+	return GameData.sales_total_parts + int(counters.get("trials_retired", 0)) > 0 or not GameData.technicians.is_empty()
+
+
 func _first_contract_done() -> bool:
-	for c in GameData.contracts:
-		if c.is_complete:
-			return true
-	return false
+	return metric("contracts_done") >= 1
+
+
+func _second_contract_done() -> bool:
+	return metric("contracts_done") >= 2
 
 
 func _first_defect_seen() -> bool:
@@ -81,8 +97,57 @@ func _first_defect_seen() -> bool:
 	return false
 
 
+func _first_diagnosis() -> bool:
+	return int(counters.get("diagnosed", 0)) > 0
+
+
 func _factory_level_2() -> bool:
 	return GameData.factory_level >= 2
+
+
+func _has_gems() -> bool:
+	return GameData.gems > 0
+
+
+# --- Counters and metrics -----------------------------------------------------
+
+## Lifetime tallies GameData doesn't keep itself; GameData and Station call
+## note() at the moment each happens. Saved.
+var counters: Dictionary = {}
+
+
+func note(counter: String, amount: int = 1) -> void:
+	counters[counter] = int(counters.get(counter, 0)) + amount
+
+
+## Every number a goal or daily order can be measured by - all cumulative,
+## so a daily order's progress is today's value minus the day's starting one.
+func metric(name: String) -> int:
+	match name:
+		"parts_shipped": return GameData.sales_total_parts
+		"sales_gold": return GameData.sales_total_gold
+		"contracts_accepted": return GameData.contracts.size()
+		"contracts_done":
+			return GameData.contracts.filter(func(c): return c.is_complete).size()
+		"contracts_on_time":
+			return GameData.contracts.filter(func(c): return c.is_complete and not c.deadline_penalty_applied).size()
+		"tier3_done":
+			return GameData.contracts.filter(func(c): return c.is_complete and int(c.tier) >= 3).size()
+		"production_unlocked":
+			var n := 0
+			for geometry in GameData.geometry_familiarity:
+				if GameData.can_run_production(geometry):
+					n += 1
+			return n
+		"mastered": return mastered_geometries().size()
+		"factory_level": return GameData.factory_level
+		"reputation": return GameData.reputation
+		"printers": return GameData.owned_printer_count
+		"technicians": return GameData.technicians.filter(func(t): return not t.is_engineer).size()
+		"engineers": return GameData.engineers().size()
+		"night_shift_gold": return lifetime_night_shift_gold
+		"parts_reached_ship": return GameData.sales_total_parts + int(counters.get("trials_retired", 0))
+	return int(counters.get(name, 0))
 
 
 # --- Automation ---------------------------------------------------------------
@@ -153,6 +218,8 @@ func simulate(delta: float) -> void:
 		return
 	_automation_elapsed = 0.0
 	_check_unlocks()
+	_check_goals()
+	_check_daily_rollover()
 	if sales_rep_active():
 		_sales_rep_step()
 	_run_standing_orders()
@@ -256,6 +323,200 @@ func _nc_auto_step() -> void:
 			GameData.scrap_nc_part(part)
 
 
+# --- Goals (career milestones) ------------------------------------------------
+
+signal goal_completed(goal: Dictionary)
+signal goals_changed()
+
+## The career path, roughly in the order a player reaches them. A goal is
+## done the moment its metric reaches the target and waits to be claimed for
+## its reward. Rewards are modest and fixed - no randomness, nothing for sale.
+const GOALS := [
+	{"id": "accept_first", "text": "Accept your first contract", "metric": "contracts_accepted", "target": 1, "gold": 20},
+	{"id": "trial_first", "text": "Queue a trial part", "metric": "trials_queued", "target": 1, "gold": 10},
+	{"id": "ship_first", "text": "Get your first part to Ship", "metric": "parts_reached_ship", "target": 1, "gold": 30},
+	{"id": "hire_first", "text": "Hire a Technician", "metric": "technicians", "target": 1, "gold": 30},
+	{"id": "production_first", "text": "Unlock production on a part type (60% familiarity)", "metric": "production_unlocked", "target": 1, "gold": 40},
+	{"id": "contract_first", "text": "Finish your first contract", "metric": "contracts_done", "target": 1, "gold": 60, "gems": 2},
+	{"id": "upgrade_first", "text": "Buy a station upgrade", "metric": "upgrades", "target": 1, "gold": 50},
+	{"id": "engineer_first", "text": "Hire an Engineer", "metric": "engineers", "target": 1, "gold": 40},
+	{"id": "diagnose_first", "text": "Diagnose a defective part", "metric": "diagnosed", "target": 1, "gold": 60},
+	{"id": "night_first", "text": "Collect a night shift", "metric": "night_shifts", "target": 1, "gold": 50},
+	{"id": "contracts_3", "text": "Finish 3 contracts on time", "metric": "contracts_on_time", "target": 3, "gold": 120, "gems": 1},
+	{"id": "level_2", "text": "Reach Factory Level 2", "metric": "factory_level", "target": 2, "gold": 150},
+	{"id": "master_first", "text": "Master a part type (100% familiarity)", "metric": "mastered", "target": 1, "gold": 100, "gems": 2},
+	{"id": "printer_2", "text": "Own 2 printers", "metric": "printers", "target": 2, "gold": 150},
+	{"id": "rep_30", "text": "Reach Reputation 30", "metric": "reputation", "target": 30, "gold": 200},
+	{"id": "ship_100", "text": "Ship 100 parts", "metric": "parts_shipped", "target": 100, "gold": 300, "gems": 2},
+	{"id": "techs_3", "text": "Have 3 Technicians on the floor", "metric": "technicians", "target": 3, "gold": 250},
+	{"id": "level_3", "text": "Reach Factory Level 3", "metric": "factory_level", "target": 3, "gold": 400, "gems": 2},
+	{"id": "tier3_first", "text": "Finish a Tier 3 contract", "metric": "tier3_done", "target": 1, "gold": 500, "gems": 2},
+	{"id": "master_5", "text": "Master 5 part types", "metric": "mastered", "target": 5, "gold": 600, "gems": 3},
+	{"id": "contracts_25", "text": "Finish 25 contracts on time", "metric": "contracts_on_time", "target": 25, "gold": 800, "gems": 3},
+	{"id": "sales_10k", "text": "Earn 10,000g from sales", "metric": "sales_gold", "target": 10000, "gold": 1000, "gems": 3},
+	{"id": "level_4", "text": "Reach Factory Level 4", "metric": "factory_level", "target": 4, "gold": 1500, "gems": 3},
+	{"id": "ship_1000", "text": "Ship 1,000 parts", "metric": "parts_shipped", "target": 1000, "gold": 2500, "gems": 5},
+	{"id": "level_5", "text": "Reach Factory Level 5", "metric": "factory_level", "target": 5, "gold": 4000, "gems": 5},
+	{"id": "master_12", "text": "Master 12 part types", "metric": "mastered", "target": 12, "gold": 5000, "gems": 5},
+]
+
+var goals_claimed: Dictionary = {} # goal id -> true
+var _goals_announced: Dictionary = {} # goal id -> true, transient (so a done goal banners once)
+
+
+func goal_progress(goal: Dictionary) -> int:
+	return mini(metric(goal.metric), goal.target)
+
+
+func goal_done(goal: Dictionary) -> bool:
+	return metric(goal.metric) >= goal.target
+
+
+func goal_claimable(goal: Dictionary) -> bool:
+	return goal_done(goal) and not goals_claimed.has(goal.id)
+
+
+func claimable_goal_count() -> int:
+	var n := 0
+	for goal in GOALS:
+		if goal_claimable(goal):
+			n += 1
+	if is_unlocked("daily"):
+		for order in daily_orders:
+			if daily_claimable(order):
+				n += 1
+	return n
+
+
+## Unclaimed goals, in order - the Goals list shows the first few.
+func open_goals() -> Array:
+	return GOALS.filter(func(g): return not goals_claimed.has(g.id))
+
+
+func claim_goal(goal: Dictionary) -> bool:
+	if not goal_claimable(goal):
+		return false
+	goals_claimed[goal.id] = true
+	_pay_reward(int(goal.get("gold", 0)), int(goal.get("gems", 0)))
+	goals_changed.emit()
+	return true
+
+
+func _pay_reward(gold: int, gems: int) -> void:
+	GameData._pay(gold)
+	if gems > 0:
+		GameData.gems += gems
+		GameData.gems_changed.emit(GameData.gems)
+
+
+func _check_goals() -> void:
+	for goal in GOALS:
+		if goal_claimable(goal) and not _goals_announced.has(goal.id):
+			_goals_announced[goal.id] = true
+			if not GameData.is_catching_up:
+				goal_completed.emit(goal)
+			goals_changed.emit()
+
+
+# --- Daily orders ---------------------------------------------------------------
+
+## Three small orders a calendar day (local time). Fair by design: no
+## streak to lose, a finished order left unclaimed is paid automatically at
+## rollover, and the reward is the same every day - nothing random.
+const DAILY_POOL := [
+	{"id": "ship", "text": "Ship %d parts", "metric": "parts_shipped", "targets": [4, 8, 15, 25, 40]},
+	{"id": "sales", "text": "Earn %dg from sales", "metric": "sales_gold", "targets": [150, 400, 900, 2000, 4000]},
+	{"id": "contract", "text": "Finish %d contracts", "metric": "contracts_done", "targets": [1, 1, 2, 2, 3]},
+	{"id": "trials", "text": "Get %d trial parts to Ship", "metric": "trials_retired", "targets": [2, 2, 3, 4, 5]},
+	{"id": "upgrade", "text": "Buy %d upgrades", "metric": "upgrades", "targets": [1, 1, 2, 2, 3]},
+	{"id": "diagnose", "text": "Diagnose %d defective parts", "metric": "diagnosed", "targets": [1, 2, 2, 3, 4], "needs": "engineers"},
+	{"id": "night", "text": "Collect a night shift", "metric": "night_shifts", "targets": [1, 1, 1, 1, 1], "needs": "technicians"},
+]
+const DAILY_GEMS: int = 1
+const DAILY_GOLD_PER_LEVEL: int = 40
+const DAILY_ALL_DONE_GEMS: int = 2
+
+var daily_day: String = ""
+## [{id, text, metric, target, start, claimed}]
+var daily_orders: Array = []
+var daily_bonus_claimed: bool = false
+
+
+func _today() -> String:
+	return Time.get_date_string_from_system()
+
+
+func _check_daily_rollover() -> void:
+	if not is_unlocked("daily"):
+		return
+	var today := _today()
+	if today == daily_day:
+		return
+	# Pay anything finished but unclaimed - a missed tap never costs a reward.
+	for order in daily_orders:
+		if daily_claimable(order):
+			claim_daily(order)
+	if not daily_orders.is_empty() and daily_all_done() and not daily_bonus_claimed:
+		claim_daily_bonus()
+	daily_day = today
+	daily_bonus_claimed = false
+	daily_orders = _roll_daily_orders(today)
+	goals_changed.emit()
+
+
+func _roll_daily_orders(day: String) -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(day)
+	var pool := DAILY_POOL.filter(func(o): return not o.has("needs") or metric(o.needs) > 0)
+	var tier := clampi(GameData.factory_level - 1, 0, 4)
+	var out: Array = []
+	while out.size() < 3 and not pool.is_empty():
+		var pick: Dictionary = pool.pop_at(rng.randi_range(0, pool.size() - 1))
+		var target: int = pick.targets[mini(tier, pick.targets.size() - 1)]
+		out.append({"id": pick.id, "text": pick.text % target if pick.text.contains("%d") else pick.text,
+			"metric": pick.metric, "target": target, "start": metric(pick.metric), "claimed": false})
+	return out
+
+
+func daily_progress(order: Dictionary) -> int:
+	return clampi(metric(order.metric) - int(order.start), 0, int(order.target))
+
+
+func daily_claimable(order: Dictionary) -> bool:
+	return not order.claimed and daily_progress(order) >= int(order.target)
+
+
+func daily_reward_gold() -> int:
+	return DAILY_GOLD_PER_LEVEL * GameData.factory_level
+
+
+func claim_daily(order: Dictionary) -> bool:
+	if not daily_claimable(order):
+		return false
+	order.claimed = true
+	_pay_reward(daily_reward_gold(), DAILY_GEMS)
+	goals_changed.emit()
+	return true
+
+
+func daily_all_done() -> bool:
+	if daily_orders.is_empty():
+		return false
+	for order in daily_orders:
+		if not order.claimed:
+			return false
+	return true
+
+
+func claim_daily_bonus() -> bool:
+	if daily_bonus_claimed or not daily_all_done():
+		return false
+	daily_bonus_claimed = true
+	_pay_reward(0, DAILY_ALL_DONE_GEMS)
+	goals_changed.emit()
+	return true
+
+
 # --- Night shift (time away past the stepped catch-up) -------------------------
 
 ## SaveManager steps the real simulation for the first hour away
@@ -315,7 +576,7 @@ func has_floor_crew() -> bool:
 ## "" when the night shift runs, otherwise why it doesn't.
 func night_shift_blocker() -> String:
 	if not is_unlocked("night_shift"):
-		return "Finish your first contract to start a night shift"
+		return "Hire a Technician to start a night shift"
 	if not has_floor_crew():
 		return "Hire a Technician - nobody's on the floor overnight"
 	return ""
@@ -353,6 +614,8 @@ func collect_night_shift() -> Dictionary:
 	GameData._pay(int(paid.get("gold", 0)))
 	GameData._award_factory_exp(int(paid.get("exp", 0)))
 	lifetime_night_shift_gold += int(paid.get("gold", 0))
+	if int(paid.get("gold", 0)) > 0:
+		note("night_shifts")
 	return paid
 
 
@@ -372,6 +635,12 @@ func reset_for_new_game() -> void:
 	night_shift_window_level = 0
 	pending_night_shift = {}
 	lifetime_night_shift_gold = 0
+	counters = {}
+	goals_claimed = {}
+	_goals_announced = {}
+	daily_day = ""
+	daily_orders = []
+	daily_bonus_claimed = false
 
 
 func to_save_dict() -> Dictionary:
@@ -384,6 +653,11 @@ func to_save_dict() -> Dictionary:
 		"night_shift_window_level": night_shift_window_level,
 		"pending_night_shift": pending_night_shift.duplicate(),
 		"lifetime_night_shift_gold": lifetime_night_shift_gold,
+		"counters": counters.duplicate(),
+		"goals_claimed": goals_claimed.keys(),
+		"daily_day": daily_day,
+		"daily_orders": daily_orders.duplicate(true),
+		"daily_bonus_claimed": daily_bonus_claimed,
 	}
 
 
@@ -392,6 +666,9 @@ func load_from_dict(data) -> void:
 	reset_for_new_game()
 	if typeof(data) != TYPE_DICTIONARY:
 		unlock_all()
+		for goal in GOALS:
+			if goal_claimable(goal):
+				_goals_announced[goal.id] = true
 		return
 	for id in data.get("unlocked", []):
 		unlocked[str(id)] = true
@@ -404,4 +681,20 @@ func load_from_dict(data) -> void:
 	for key in pending:
 		pending_night_shift[str(key)] = pending[key]
 	lifetime_night_shift_gold = int(data.get("lifetime_night_shift_gold", 0))
+	var raw_counters: Dictionary = data.get("counters", {})
+	for key in raw_counters:
+		counters[str(key)] = int(raw_counters[key])
+	for id in data.get("goals_claimed", []):
+		goals_claimed[str(id)] = true
+	# Done-but-unclaimed goals were already announced in an earlier session.
+	for goal in GOALS:
+		if goal_claimable(goal):
+			_goals_announced[goal.id] = true
+	daily_day = str(data.get("daily_day", ""))
+	daily_orders = data.get("daily_orders", [])
+	for order in daily_orders:
+		order.target = int(order.target)
+		order.start = int(order.start)
+	daily_bonus_claimed = bool(data.get("daily_bonus_claimed", false))
 	automation_changed.emit()
+	goals_changed.emit()

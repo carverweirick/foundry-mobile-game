@@ -1164,6 +1164,7 @@ func try_upgrade() -> bool:
 		return false
 	current_tier = target
 	_apply_tier_batch_effects()
+	Progression.note("upgrades")
 	return true
 
 
@@ -1177,6 +1178,7 @@ func try_upgrade_rack() -> bool:
 	if not GameData.try_spend_with_gems(GameData.rack_upgrade_cost_for(target)):
 		return false
 	rack_capacity = target
+	Progression.note("upgrades")
 	return true
 
 

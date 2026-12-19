@@ -1386,6 +1386,7 @@ func queue_print_order(contract: Contract, line_item_index: int, is_trial: bool,
 		"revert": 1 if is_trial and not virgin else 0,
 	}
 	if is_trial:
+		Progression.note("trials_queued")
 		if not virgin:
 			revert_stock -= 1
 		var fix: Dictionary = pending_trial_fixes.get(contract.contract_id, {})
@@ -1488,6 +1489,7 @@ func roll_casting_quality(part: Part) -> void:
 ## A trial part at the end of the line: remelted back to revert, and its
 ## lessons credited - more from a stronger Engineer (design doc 28.7).
 func retire_trial_part(part: Part) -> void:
+	Progression.note("trials_retired")
 	revert_stock += 1
 	var engineer := engineer_for_contract(part.contract_id)
 	var stars: int = TRIAL_FAMILIARITY_GAIN.get(engineer.skill_tier, 1) if engineer != null else 1
@@ -2494,6 +2496,7 @@ func _process_engineers(delta: float) -> void:
 
 
 func _finish_diagnosis(part: Part, engineer: Technician) -> void:
+	Progression.note("diagnosed")
 	part.nc_diagnosed = true
 	# The Engineer proposes a fix for the next trial batch (design doc 28.7).
 	pending_trial_fixes[part.contract_id] = {
@@ -3032,6 +3035,7 @@ func buy_printer() -> bool:
 	if not try_spend_with_gems(printer_purchase_cost()):
 		return false
 	owned_printer_count += 1
+	Progression.note("upgrades")
 	printer_purchased.emit(owned_printer_count)
 	return true
 

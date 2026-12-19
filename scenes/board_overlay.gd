@@ -238,7 +238,7 @@ func _primary_action(station: Station) -> String:
 			and station.current_state == Station.State.IDLE and station.can_start_new_work() \
 			and GameData.has_print_order():
 		return "queue"
-	if station.current_tier < 5 and GameData.can_afford_with_gems(GameData.upgrade_cost_for_tier(station.current_tier + 1)):
+	if Progression.is_unlocked("factory") and station.current_tier < 5 and GameData.can_afford_with_gems(GameData.upgrade_cost_for_tier(station.current_tier + 1)):
 		return "upgrade"
 	return ""
 

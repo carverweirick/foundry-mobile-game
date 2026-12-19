@@ -89,7 +89,27 @@ func _hire(engineer: bool) -> bool:
 	return false
 
 
+func _claim_rewards() -> void:
+	for goal in Progression.GOALS:
+		if Progression.claim_goal(goal):
+			metrics["goals_claimed"] = metrics.get("goals_claimed", 0) + 1
+			if not metrics.has("goal_times"):
+				metrics["goal_times"] = {}
+			metrics.goal_times[goal.id] = int(elapsed / 60.0)
+	for order in Progression.daily_orders:
+		if Progression.claim_daily(order):
+			metrics["daily_claimed"] = metrics.get("daily_claimed", 0) + 1
+	Progression.claim_daily_bonus()
+
+
 func _decide() -> void:
+	if _step_count % (DECIDE_EVERY * 30) == 0:
+		_claim_rewards()
+		for id in Progression.unlocked:
+			if not metrics.has("unlock_times"):
+				metrics["unlock_times"] = {}
+			if not metrics.unlock_times.has(id):
+				metrics.unlock_times[id] = int(elapsed / 60.0)
 	if style == "idle" and Progression.is_unlocked("keep_running"):
 		# Hands off: Auto on every contract, level up when offered, nothing else.
 		for contract in GameData.get_active_contracts():

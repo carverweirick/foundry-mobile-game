@@ -507,7 +507,9 @@ func _refresh_actions(is_automatic: bool, staffed: bool) -> void:
 		_start_cycle_button.text = "Start %d/%d" % [loaded, _station.batch_cap]
 		_start_cycle_button.tooltip_text = UiText.tip("Start this batch cycle with what's loaded.")
 
-	_upgrade_button.visible = not is_automatic
+	# Upgrades arrive with the Factory menu (first contract finished).
+	var upgrades_open := Progression.is_unlocked("factory")
+	_upgrade_button.visible = not is_automatic and upgrades_open
 	if _station.current_tier < 5:
 		var cost := GameData.upgrade_cost_for_tier(_station.current_tier + 1)
 		_upgrade_button.text = "Tier %d: %dg" % [_station.current_tier + 1, cost]
@@ -518,7 +520,7 @@ func _refresh_actions(is_automatic: bool, staffed: bool) -> void:
 	else:
 		_upgrade_button.text = "Max tier"
 		_upgrade_button.disabled = true
-	_upgrade_rack_button.visible = not is_automatic
+	_upgrade_rack_button.visible = not is_automatic and upgrades_open
 	if _station.rack_capacity < Station.MAX_RACK_CAPACITY:
 		var rack_cost := GameData.rack_upgrade_cost_for(_station.rack_capacity + 1)
 		_upgrade_rack_button.text = "Rack %d: %dg" % [_station.rack_capacity + 1, rack_cost]

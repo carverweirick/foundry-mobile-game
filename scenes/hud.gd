@@ -27,6 +27,9 @@ class_name Hud
 
 ## Emitted by an Attention tap - see Attention for the item's shape.
 signal attention_requested(item: Dictionary)
+## A tap on an unlock/goal banner; `open_id` names the menu to open
+## ("team", "factory", "contracts", "nc", "goals" or "").
+signal banner_tapped(open_id: String)
 
 const BAR_HEIGHT: float = 20.0
 const RAIL_WIDTH: float = 62.0
@@ -84,6 +87,20 @@ var _settings_button: Button
 var _admin_button: Button = null
 var _speed_badge: Label
 var _rail_buttons: Array[Button] = []
+## Parallel to _rail_buttons: the Progression feature id that shows each tile
+## ("" = always shown).
+var _rail_features: Array[String] = []
+var _goals_button: Button
+var _goals_count_label: Label
+var _goals_overlay: OverlayBase = null
+var _banner: PanelContainer
+var _banner_label: Label
+var _banner_icon: TextureRect
+var _banner_queue: Array[Dictionary] = []
+var _banner_open_id: String = ""
+var _banner_current: Dictionary = {}
+var _banner_tween: Tween
+const BANNER_SECONDS: float = 4.0
 ## Every OverlayBase that opens into the panel slot (rail menus + Settings).
 var _slot_overlays: Array[OverlayBase] = []
 var _station_detail_menu: StationDetailMenu = null
@@ -109,6 +126,10 @@ func _ready() -> void:
 	_rail.add_theme_constant_override("separation", 2)
 	add_child(_rail)
 	_build_attention()
+	_build_goals_tile()
+	_build_banner()
+	Progression.feature_unlocked.connect(_on_feature_unlocked)
+	Progression.goal_completed.connect(_on_goal_completed)
 	ThemeManager.theme_changed.connect(func(_choice): _apply_theme())
 	_apply_theme()
 	get_viewport().size_changed.connect(_layout)
@@ -123,8 +144,9 @@ func bind(rail_entries: Array, settings_overlay: OverlayBase, station_detail_men
 	for entry in rail_entries:
 		var overlay: OverlayBase = entry[0]
 		var button := _make_rail_tile(entry[1], entry[2])
+		_rail_features.append(entry[3] if entry.size() > 3 else "")
 		button.toggle_mode = true
-		button.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		button.size_flags_vertical = Control.SIZE_FILL
 		button.focus_mode = Control.FOCUS_NONE
 		button.pressed.connect(overlay.toggle)
 		overlay.rail_button = button
@@ -159,6 +181,10 @@ func _process(delta: float) -> void:
 	else:
 		_gold_label.remove_theme_color_override("font_color")
 	_gems_label.text = "Gems: %d" % GameData.gems
+	_gems_label.get_parent().visible = Progression.is_unlocked("gems")
+	# Rail tiles appear as their feature unlocks (progressive gating).
+	for i in _rail_buttons.size():
+		_rail_buttons[i].visible = _rail_features[i] == "" or Progression.is_unlocked(_rail_features[i])
 	_reputation_label.text = "Reputation: %d" % GameData.reputation
 	_level_label.text = "Factory Lv: %d" % GameData.factory_level
 	_speed_badge.visible = GameData.debug_sim_speed != 1.0
@@ -174,6 +200,21 @@ func _process(delta: float) -> void:
 	_attention_button.visible = not _any_menu_open()
 	if not _attention_button.visible:
 		_attention_toast.visible = false
+	_goals_button.visible = _attention_button.visible
+	if _any_menu_open():
+		if _banner.visible:
+			_banner_queue.push_front(_banner_current)
+			if _banner_tween != null:
+				_banner_tween.kill()
+			_banner.visible = false
+	elif not _banner.visible and not _banner_queue.is_empty():
+		_next_banner()
+	var claimable := Progression.claimable_goal_count()
+	_goals_count_label.text = str(claimable) if claimable > 0 else "Goals"
+	if claimable > 0:
+		_goals_count_label.add_theme_color_override("font_color", UiKit.c("gold"))
+	else:
+		_goals_count_label.remove_theme_color_override("font_color")
 
 
 func _on_currency_changed(new_amount: int) -> void:
@@ -220,7 +261,7 @@ func _any_menu_open() -> bool:
 
 
 func _build_attention() -> void:
-	_attention_button = _make_rail_tile("0", "attention")
+	_attention_button = _make_rail_tile("0", "attention", 20.0)
 	_attention_button.tooltip_text = UiText.tip("Jump to the next thing that needs you")
 	_attention_button.focus_mode = Control.FOCUS_NONE
 	_attention_button.size = ATTENTION_SIZE
@@ -236,6 +277,103 @@ func _build_attention() -> void:
 	_attention_toast.add_theme_constant_override("outline_size", 3)
 	_attention_toast.visible = false
 	add_child(_attention_toast)
+
+
+func _build_goals_tile() -> void:
+	_goals_button = _make_rail_tile("Goals", "st_check", 20.0)
+	_goals_button.tooltip_text = UiText.tip("Goals and Daily orders - milestones that pay gold and gems")
+	_goals_button.focus_mode = Control.FOCUS_NONE
+	_goals_button.toggle_mode = true
+	_goals_button.size = ATTENTION_SIZE
+	_goals_count_label = _goals_button.get_child(0).get_child(1)
+	if not _goals_count_label is Label:
+		_goals_count_label = Label.new()
+	add_child(_goals_button)
+
+
+## Called by main.gd once the Goals overlay exists.
+func bind_goals(goals_overlay: OverlayBase) -> void:
+	_goals_overlay = goals_overlay
+	_goals_button.pressed.connect(goals_overlay.toggle)
+	goals_overlay.rail_button = _goals_button
+	_slot_overlays.append(goals_overlay)
+	_apply_theme()
+	_layout()
+
+
+func _build_banner() -> void:
+	_banner = UiKit.card("gold")
+	_banner.visible = false
+	_banner.mouse_filter = Control.MOUSE_FILTER_STOP
+	_banner.gui_input.connect(_on_banner_input)
+	add_child(_banner)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	_banner.add_child(row)
+	_banner_icon = UiKit.icon("st_check", 24)
+	_banner_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(_banner_icon)
+	_banner_label = UiKit.label("", UiKit.FONT_BODY)
+	_banner_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_banner_label.custom_minimum_size = Vector2(230, 0)
+	row.add_child(_banner_label)
+
+
+## Queues a top-of-screen banner; tapping it opens `open_id`'s menu.
+func show_banner(text: String, icon_name: String = "st_check", open_id: String = "") -> void:
+	_banner_queue.append({"text": text, "icon": icon_name, "open": open_id})
+	if not _banner.visible and not _any_menu_open():
+		_next_banner()
+
+
+func _next_banner() -> void:
+	if _banner_queue.is_empty():
+		_banner.visible = false
+		return
+	var b: Dictionary = _banner_queue.pop_front()
+	_banner_current = b
+	_banner_label.text = b.text
+	_banner_icon.texture = UiIcons.get_icon(b.icon)
+	_banner_open_id = b.open
+	_banner.visible = true
+	_banner.modulate.a = 1.0
+	_banner.reset_size()
+	_layout_banner()
+	Sfx.play("unlock")
+	if _banner_tween != null:
+		_banner_tween.kill()
+	_banner_tween = create_tween()
+	_banner_tween.tween_interval(BANNER_SECONDS)
+	_banner_tween.tween_property(_banner, "modulate:a", 0.0, 0.4)
+	_banner_tween.tween_callback(_next_banner)
+
+
+func _layout_banner() -> void:
+	var view: Vector2 = get_viewport().get_visible_rect().size
+	var size := _banner.get_combined_minimum_size()
+	_banner.size = size
+	_banner.position = Vector2(((view.x - size.x) * 0.5), _bar.position.y + BAR_HEIGHT + 6.0).round()
+
+
+func _on_banner_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		var open_id := _banner_open_id
+		if _banner_tween != null:
+			_banner_tween.kill()
+		_next_banner()
+		if open_id != "":
+			banner_tapped.emit(open_id)
+
+
+func _on_feature_unlocked(feature_id: String) -> void:
+	var info := Progression.unlock_info(feature_id)
+	if info.is_empty():
+		return
+	show_banner("Unlocked: %s - %s" % [info.name, info.text], "st_info", info.get("open", ""))
+
+
+func _on_goal_completed(goal: Dictionary) -> void:
+	show_banner("Goal done: %s. Claim it in Goals." % goal.text, "st_check", "goals")
 
 
 func _refresh_attention() -> void:
@@ -315,7 +453,7 @@ func _build_bar() -> void:
 ## 270px-tall screen. A plain Button with its own centered VBox child sizes
 ## to exactly icon + label + margins. The tooltip keeps the name available
 ## when a narrow screen squeezes the tile.
-func _make_rail_tile(text: String, icon_name: String) -> Button:
+func _make_rail_tile(text: String, icon_name: String, icon_size: float = RAIL_ICON_SIZE) -> Button:
 	var button := Button.new()
 	button.tooltip_text = text
 	button.custom_minimum_size = Vector2(0.0, RAIL_TILE_MIN_HEIGHT)
@@ -328,7 +466,7 @@ func _make_rail_tile(text: String, icon_name: String) -> Button:
 	# Drawn at exactly 2x (nearest) so the 16px pixel icon stays crisp.
 	var icon := TextureRect.new()
 	icon.texture = UiIcons.get_icon(icon_name)
-	icon.custom_minimum_size = Vector2(RAIL_ICON_SIZE, RAIL_ICON_SIZE)
+	icon.custom_minimum_size = Vector2(icon_size, icon_size)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -368,6 +506,8 @@ func _apply_theme() -> void:
 	ThemeManager.apply_theme_to(_rail)
 	ThemeManager.apply_theme_to(_attention_button)
 	ThemeManager.apply_theme_to(_attention_toast)
+	ThemeManager.apply_theme_to(_goals_button)
+	ThemeManager.apply_theme_to(_banner)
 	var theme: Theme = ThemeManager.get_current_theme_resource()
 	var bar_style: StyleBox = theme.get_stylebox("panel", "Panel").duplicate()
 	if bar_style is StyleBoxFlat:
@@ -378,7 +518,7 @@ func _apply_theme() -> void:
 	bar_style.content_margin_bottom = 1.0
 	_bar.add_theme_stylebox_override("panel", bar_style)
 	var styled: Array[Button] = _rail_buttons.duplicate()
-	styled.append_array([_settings_button, _attention_button])
+	styled.append_array([_settings_button, _attention_button, _goals_button])
 	if _admin_button != null:
 		styled.append(_admin_button)
 	for button: Button in styled:
@@ -424,6 +564,10 @@ func _layout() -> void:
 	var top: float = bar_bottom + EDGE_GAP
 	_rail.position = Vector2(right - RAIL_WIDTH, top)
 	_rail.size = Vector2(RAIL_WIDTH, bottom - top)
+	# A quarter of the rail each, whether 2 or 4 tiles are unlocked so far.
+	var tile_h: float = floorf((bottom - top - 2.0 * 3.0) / 4.0)
+	for button in _rail_buttons:
+		button.custom_minimum_size.y = maxf(tile_h, RAIL_TILE_MIN_HEIGHT)
 
 	var slot_right: float = _rail.position.x - EDGE_GAP
 	var slot_left: float = maxf(left + EDGE_GAP, slot_right - PANEL_MAX_WIDTH)
@@ -434,8 +578,13 @@ func _layout() -> void:
 	var attention_x: float = maxf(left, corner) + EDGE_GAP
 	_attention_button.position = Vector2(attention_x, bottom - ATTENTION_SIZE.y)
 	_attention_button.size = ATTENTION_SIZE
+	var goals_x: float = attention_x + ATTENTION_SIZE.x + EDGE_GAP
+	_goals_button.position = Vector2(goals_x, bottom - ATTENTION_SIZE.y)
+	_goals_button.size = ATTENTION_SIZE
+	if _banner.visible:
+		_layout_banner()
 	_attention_toast.position = Vector2(
-		attention_x + ATTENTION_SIZE.x + EDGE_GAP,
+		goals_x + ATTENTION_SIZE.x + EDGE_GAP,
 		bottom - (ATTENTION_SIZE.y + _attention_toast.get_combined_minimum_size().y) * 0.5)
 
 	if _station_detail_menu != null:
