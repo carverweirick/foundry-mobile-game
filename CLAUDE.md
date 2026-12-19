@@ -31,6 +31,14 @@ are functional but need a visual/feel rework; there were black side bars
 the rest (fixed, zone-only labels); drag-scrolling failed when it started on
 a Contract Offers row (fixed).
 
+**Staging branch (2026-12-18):** `staging` is a separate line of
+development (like a website's staging environment) where Claude owns
+building out the rest of the game toward an incremental/idle hybrid; `main`
+is left as it was. Roadmap, open-call picks and milestone checklist:
+[`docs/staging_plan.md`](docs/staging_plan.md). Work in a fresh clone
+(`~/foundry-staging`) - the OneDrive copy's `.git` is cloud placeholders.
+Every milestone is checked with the playthrough bot (below).
+
 **Current branch status (as of 2026-08-28):** `gdt-layout-experiment` was
 fast-forward merged into `main` and pushed - the GDT-inspired rework (dark
 industrial theme, the entry-point-split overlays, the Dashboard overlay,
@@ -183,6 +191,61 @@ the Board jump 11 times without `MenuLayout` and 0 times with it.
 ---
 
 ## Currently built
+
+**Staging: idle layer, progression, onboarding, audio** (staging branch only)
+- **Playthrough bot** (`tools/sim/`): `tools/sim/bot.sh "style=X minutes=N" seeds...`
+  runs headless games in parallel (fresh HOME each) and prints `BOT_RESULT`
+  JSON. Styles: solo, tech1, team, grow (buys by `purchase_gain` payback,
+  then Shop Upgrades), idle (hands-off once Keep running unlocks),
+  tutorial (plays the founder tutorial, then tech1). Args `away=`,
+  `save_away=`, `dump=1`. Steps `GameData.simulate(0.25)` directly.
+  Screenshots: `~/tools/render -- --script res://tools/sim/shot.gd -- out=...
+  setup=res://tools/sim/shots/<x>.gd` (setup's `step()` returns a name to
+  save or true to quit). One bounce warning per few hours is pre-existing.
+- **`Progression` autoload** (`autoload/progression.gd`, saved as the
+  "progression" section; a save without it = legacy: everything unlocked,
+  tutorial done): feature unlocks (`UNLOCKS`, predicate per feature,
+  `feature_unlocked` -> HUD banner; gates rail tiles, NC shelf, Factory
+  upgrades, gems label), counters/`metric()`, automation (per-contract Keep
+  running standing orders, Sales Rep auto-accept, NC auto-decide; all
+  gold-only, every 2s), 26 career Goals with fixed rewards, Daily orders
+  (seeded by date, no streak loss, unclaimed auto-paid at rollover),
+  night shift (pays a reduced rate for away time past the stepped hour,
+  window/rate upgradable, mastery multiplier), Shop Upgrades (`UPGRADES`:
+  night hours/pay, parts carts walk speed, process control defect risk,
+  sales office contract slots; base x growth^level, gold then gems), and
+  tutorial state.
+- **Offline catch-up runs across frames** (300 sim-s per frame) with a
+  `RecapScreen` (`scenes/recap_screen.gd`, a `ModalPanel`) showing progress
+  then a two-column summary and the night shift Collect button.
+  `ModalPanel` (`scenes/modal_panel.gd`, layer 6) is the shared centered
+  card; it re-fits when wrapped text settles.
+- **Goals overlay** (`scenes/goals_overlay.gd`), opened from a Goals tile
+  beside Attention with the claimable count.
+- **Founder tutorial** (`scenes/tutorial.gd`, layer 5, created by
+  `main._finish_save_boot()` while `Progression.tutorial_done` is false):
+  `STEPS` (modal dialogue or coach text + `_is_done()` predicate +
+  `_target_rect()` pulsing outline). Ellis Vance (`GameData.add_founder()`,
+  `Technician.is_founder`, no wage, excluded from crew counts) joins after
+  the player sends the first part, carries it to Ship, then
+  `remove_technician()`. The first part never rolls a defect
+  (`Progression.tutorial_safe_part_id`). Coach bubble sits in
+  `Hud.coach_rect`; `Hud.set_bottom_reserve()` shortens every menu above
+  it. Skip takes two taps.
+- **Traveler Card** (`scenes/traveler_card.gd`, `TravelerCard.open(part,
+  host)`): where the part is, a two-column stepper of the route; opened
+  from the tutorial and a selected rack part's Card button.
+- **Audio**: `tools/gen_sfx.py` (stdlib synthesis) -> `assets/audio/*.wav`;
+  `Sfx` autoload plays them (every Button clicks; coin/ship/defect/
+  level_up/reward/unlock from gameplay), silent during catch-up/headless;
+  ambience loops via its import file (`edit/loop_mode=2`). Effects and hum
+  levels in Settings (settings.cfg "audio" section).
+- **Balance changes**: technician familiarity grows by 0.06 per run
+  (floats), Engineers auto-assign to contracts, NC parts don't count as
+  in flight, Reputation per on-time contract 5/7/9/11 by tier and 35% for
+  work below the shop's tier.
+- `TouchScroll.watch()`/`MenuLayout.watch()` disconnect their
+  `node_added` watcher when the watched root leaves the tree.
 
 **Project setup**
 - `autoload/game_data.gd` registered as the `GameData` autoload singleton.
@@ -1589,27 +1652,14 @@ autoload)
   the user's mockups with `UiKit` (Contracts, Board, Factory, Team, NC,
   Station Detail). Not touched: Settings and Admin overlays (no mockups);
   portraits are still procedural 16x16 placeholders.
-- **Onboarding** - the founder handoff, the deliberately zero-risk first part,
-  and the Traveler Card as the tutorial's spine (design doc Sections 1 and 6).
-  No tutorial code of any kind exists.
-- **Progressive unlock gating** - every overlay and system is reachable from the
-  first second. The MVP rule is gate, don't delete.
-- **Balance, after the first pass** - Option A + the 31.4 fixes are built
-  (design doc 31.6 has the numbers and before/after playthroughs; the 29.2
-  blockers are fixed). Still open: nothing to spend on once a fast shop
-  maxes out (~4 hours in for an optimizing bot, gold piles up - needs the
-  sinks: upgrade tree 31.7, materials 28.10, maybe Option D); Reputation
-  reaching Tier 4 in ~3 hours for that bot; per-worker familiarity still
-  maxes after one part (29.4); Options B (capacity-sized contracts,
-  Rush/Relaxed) and C not started. The purchase previews don't model
-  demand. Needs a real play session to judge feel.
-- **Upgrade tree** (user idea 2026-10-18, design doc 31.7) - achievements
-  and level-ups buying permanent perks such as more contract slots or the
-  right to own more of a station; `max_active_contracts()`/`printer_cap()`
-  are where it would add. Not started.
-- **Minimum viable audio** - there is no audio at all, not one `AudioStream`.
-- **The returning-player recap UI** - `SaveManager.offline_catchup_finished`
-  fires with a real summary, but nothing displays it.
+- **Onboarding / unlock gating / recap / audio / upgrade sinks** - built on
+  `staging` (see the Staging section); none of it is on `main`. Needs the
+  user's on-device verdict, especially the tutorial pacing and how the
+  synthesized sounds feel (never listened to).
+- **Balance, after the staging pass** - still open: per-worker familiarity
+  pacing (now 0.06/run), Options B (capacity-sized contracts, Rush/Relaxed)
+  and C, materials 28.10, purchase previews don't model demand, Factory
+  Level sits at 3 after 4h for the grow bot. Needs a real play session.
 
 From the design doc, still pending:
 
