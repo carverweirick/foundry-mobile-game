@@ -1595,6 +1595,7 @@ func credit_contract_shipment(contract: Contract, part: Part) -> void:
 		_pay(per_part)
 		_record_sale("part", contract, part, per_part)
 	else:
+		Sfx.play("ship") # the order is filled
 		# Whatever's left (rounding, or a contract from an older save).
 		var remainder := maxi(cash_total - contract.paid_so_far, 0)
 		contract.paid_so_far += remainder
@@ -2404,6 +2405,7 @@ const FAMILIARITY_GAIN_LEARNING_SCAN: int = 1
 func quarantine_part(part: Part) -> void:
 	if not nc_shelf.has(part):
 		nc_shelf.append(part)
+		Sfx.play("defect")
 	nc_shelf_changed.emit()
 
 
@@ -3026,6 +3028,7 @@ func level_up_factory() -> bool:
 	if not try_spend_with_gems(factory_level_up_price()):
 		return false
 	factory_level += 1
+	Sfx.play("level_up")
 	for tech in technicians:
 		tech.factory_levels_stuck_with_you += 1
 	var payroll := total_wage_payroll()

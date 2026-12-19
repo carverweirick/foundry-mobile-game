@@ -237,6 +237,7 @@ func _on_currency_changed(new_amount: int) -> void:
 ## A green "+Ng" just under the Gold readout that drifts down and fades;
 ## several quick gains stack downward instead of overlapping.
 func _show_money_popup(amount: int) -> void:
+	Sfx.play("coin")
 	var popup := Label.new()
 	popup.text = "+%dg" % amount
 	popup.mouse_filter = Control.MOUSE_FILTER_IGNORE
