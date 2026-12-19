@@ -197,7 +197,26 @@ var _detail_blocker: Label
 var _detail_accept: Button
 
 
+var _sales_rep_row: HBoxContainer
+var _sales_rep_buttons: Array[Button] = []
+
+
 func _build_offers_header() -> void:
+	_sales_rep_row = HBoxContainer.new()
+	_sales_rep_row.add_theme_constant_override("separation", 2)
+	offers_root.add_child(_sales_rep_row)
+	_sales_rep_row.add_child(UiKit.icon("role_technician"))
+	_sales_rep_row.add_child(_toggle_caption("Sales Rep:"))
+	for on in [false, true]:
+		var b := UiKit.button("On" if on else "Off")
+		b.custom_minimum_size = Vector2(26, 0)
+		b.tooltip_text = UiText.tip("On: your Sales Rep accepts the best-fitting offer whenever a contract slot is free (payout per hour, weighted toward parts you already know). Off: you pick every contract." if on else "Off: you pick every contract yourself.")
+		b.pressed.connect(func():
+			Progression.set_sales_rep_enabled(on)
+			_refresh_offers_tab.call_deferred())
+		_sales_rep_row.add_child(b)
+		_sales_rep_buttons.append(b)
+
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 4)
 	for spec in [["Customer", 0, true], ["Tier", 18, false], ["Payout", 38, false], ["Time", 40, false], ["Familiar", 46, false], ["Risk", 30, false]]:
@@ -214,6 +233,10 @@ func _build_offers_header() -> void:
 
 
 func _refresh_offers_tab() -> void:
+	_sales_rep_row.visible = Progression.is_unlocked("sales_rep")
+	for i in _sales_rep_buttons.size():
+		var selected := (i == 1) == Progression.sales_rep_enabled
+		UiKit.set_button_kind(_sales_rep_buttons[i], "primary" if selected else "neutral")
 	var offer_ids: Dictionary = {}
 	for o in GameData.contract_offers:
 		offer_ids[o.contract_id] = true
@@ -246,7 +269,7 @@ func _refresh_offers_tab() -> void:
 			row = _create_offer_row()
 			_offer_rows[o.contract_id] = row
 			offers_root.add_child(row.box)
-		offers_root.move_child(row.box, 1 + i)   # after the column header
+		offers_root.move_child(row.box, 2 + i)   # after the Sales Rep row and column header
 		_update_offer_row(row, o)
 
 	_refresh_offer_detail()
@@ -492,6 +515,7 @@ class ContractRow:
 	var relationship: Label
 	var progress_bar: ProgressBar
 	var engineer_button: Button
+	var auto_button: Button
 	var contract_id: int = -1
 	## Per line item: {shipped, percent, meter, parts, trials_left, trial, production}.
 	var items: Array[Dictionary] = []
@@ -702,6 +726,13 @@ func _create_contract_row(contract: Contract) -> ContractRow:
 	row.engineer_button.tooltip_text = UiText.tip("The Engineer who diagnoses this contract's defects and runs its trials. Tap to change.")
 	row.engineer_button.pressed.connect(_on_engineer_pressed.bind(row))
 	engineer_line.add_child(row.engineer_button)
+	# Keep running (idle layer): the contract queues its own trials, then
+	# production. Hidden until Progression unlocks it.
+	row.auto_button = UiKit.button("Auto")
+	row.auto_button.custom_minimum_size = Vector2(58, 0)
+	row.auto_button.tooltip_text = UiText.tip("Auto: this contract queues its own parts - trials until it reaches the production gate, then production up to what the order still needs. Spends gold only, never gems.")
+	row.auto_button.pressed.connect(_on_auto_pressed.bind(row))
+	engineer_line.add_child(row.auto_button)
 
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 4)
@@ -783,6 +814,10 @@ func _update_contract_row(row: ContractRow, contract: Contract) -> void:
 		row.engineer_button.text = "Assign an Engineer"
 		UiKit.set_button_kind(row.engineer_button, "warn")
 	row.engineer_button.disabled = GameData.engineers().is_empty()
+	row.auto_button.visible = Progression.is_unlocked("keep_running")
+	var auto_on := contract.keep_running
+	row.auto_button.text = "Auto On" if auto_on else "Auto Off"
+	UiKit.set_button_kind(row.auto_button, "go" if auto_on else "neutral")
 
 	for i in row.items.size():
 		var w: Dictionary = row.items[i]
@@ -882,6 +917,13 @@ func _on_queue_pressed(row: ContractRow, index: int, is_trial: bool) -> void:
 	var contract := GameData.get_contract(row.contract_id)
 	if contract != null:
 		GameData.queue_print_orders(contract, index, is_trial, _queue_wanted(), is_trial and _trial_in_virgin, not is_trial and _allow_extra)
+	_refresh_contracts_tab.call_deferred()
+
+
+func _on_auto_pressed(row: ContractRow) -> void:
+	var contract := GameData.get_contract(row.contract_id)
+	if contract != null:
+		Progression.set_contract_keep_running(contract, not contract.keep_running)
 	_refresh_contracts_tab.call_deferred()
 
 

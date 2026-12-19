@@ -29,7 +29,7 @@ Prestige is deferred to the full incremental rework.
 ## Milestones
 - [x] M0 Bot in repo; fixes it found (Engineers auto-assign; NC parts don't block replacements)
 - [x] M1 Familiarity grows per part, mastery defined
-- [ ] M2 Automation: Keep running, Sales Rep, NC default disposition
+- [x] M2 Automation: Keep running, Sales Rep, NC default disposition
 - [ ] M3 Night shift + offline window + recap screen
 - [ ] M4 Goals + unlock gating + daily orders
 - [ ] M5 Onboarding: founder, zero-risk first part, Traveler Card

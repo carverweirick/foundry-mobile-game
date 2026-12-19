@@ -89,6 +89,10 @@ var advance_per_part: int = 0
 ## above Tier 1; generated offers are already rolled within reach. Saved.
 var required_reputation: int = 0
 
+## Keep running (staging idle layer): Progression queues this contract's
+## trials and production by itself. Saved.
+var keep_running: bool = false
+
 ## Every line item complete - the contract as a whole isn't done until each
 ## individually rolled ask is fulfilled, not just the total unit count.
 var is_complete: bool:
@@ -192,6 +196,7 @@ func to_dict() -> Dictionary:
 		"paid_so_far": paid_so_far,
 		"advance_per_part": advance_per_part,
 		"required_reputation": required_reputation,
+		"keep_running": keep_running,
 	}
 
 
@@ -208,6 +213,7 @@ static func from_dict(data: Dictionary) -> Contract:
 	c.paid_so_far = int(data.get("paid_so_far", 0))
 	c.advance_per_part = int(data.get("advance_per_part", 0))
 	c.required_reputation = int(data.get("required_reputation", 0))
+	c.keep_running = bool(data.get("keep_running", false))
 	c.line_items.clear()
 	for raw in data.get("line_items", []):
 		var li := LineItem.new()

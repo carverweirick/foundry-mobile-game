@@ -32,6 +32,8 @@ var _pickup_list: VBoxContainer
 # Intake: {kind, part, box, status_icon, status_label, progress, diagnosed}
 # Pickup: {kind, part, box, status_icon, status_label, send}
 var _rows: Array[Dictionary] = []
+var _auto_row: HBoxContainer
+var _auto_buttons: Array[Button] = []
 var _refresh_elapsed: float = 0.0
 var _needs_rebuild: bool = true
 
@@ -51,6 +53,22 @@ func _on_ready() -> void:
 	_intro_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_intro_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	line.add_child(_intro_label)
+	# NC auto-decide (idle layer): hidden until Progression unlocks it.
+	_auto_row = HBoxContainer.new()
+	_auto_row.add_theme_constant_override("separation", 2)
+	content.add_child(_auto_row)
+	var caption := UiKit.label("Auto-decide:", UiKit.FONT_SMALL, "text_dim")
+	caption.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_auto_row.add_child(caption)
+	for on in [false, true]:
+		var b := UiKit.button("On" if on else "Off")
+		b.custom_minimum_size = Vector2(26, 0)
+		b.tooltip_text = UiText.tip("On: once a part is diagnosed it's reworked if that still teaches the shop something, sent to Scan if it can't be reworked but teaches, and scrapped otherwise. With no Engineer hired, undiagnosed parts are scrapped after 2 minutes." if on else "Off: every defective part waits for your decision.")
+		b.pressed.connect(func():
+			Progression.set_nc_auto_enabled(on)
+			_update_auto_row())
+		_auto_row.add_child(b)
+		_auto_buttons.append(b)
 	_intake_list = _list()
 	_pickup_section = UiKit.section("Pickup Side", "act_send")
 	content.add_child(_pickup_section)
@@ -68,7 +86,14 @@ func _list() -> VBoxContainer:
 	return list
 
 
+func _update_auto_row() -> void:
+	_auto_row.visible = Progression.is_unlocked("nc_auto")
+	for i in _auto_buttons.size():
+		UiKit.set_button_kind(_auto_buttons[i], "primary" if (i == 1) == Progression.nc_auto_enabled else "neutral")
+
+
 func _on_open() -> void:
+	_update_auto_row()
 	_needs_rebuild = true
 	_refresh()
 

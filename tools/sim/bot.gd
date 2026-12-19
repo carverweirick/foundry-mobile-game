@@ -64,9 +64,9 @@ func step_frame() -> bool:
 func _begin() -> void:
 	seed(seed_value)
 	_step_count = 1
-	if style in ["tech1", "team", "grow"]:
+	if style in ["tech1", "team", "grow", "idle"]:
 		_hire(false)
-	if style in ["team", "grow"]:
+	if style in ["team", "grow", "idle"]:
 		_hire(true)
 	if GameData.has_method("bot_begin_hook"):
 		GameData.bot_begin_hook(style)
@@ -88,6 +88,19 @@ func _hire(engineer: bool) -> bool:
 
 
 func _decide() -> void:
+	if style == "idle" and Progression.is_unlocked("keep_running"):
+		# Hands off: Auto on every contract, level up when offered, nothing else.
+		for contract in GameData.get_active_contracts():
+			if not contract.keep_running:
+				Progression.set_contract_keep_running(contract, true)
+				metrics.decisions += 1
+		if not Progression.is_unlocked("sales_rep"):
+			_accept_offers()
+		if GameData.can_level_up_factory() and GameData.can_afford_factory_level_up() and GameData.level_up_factory():
+			metrics.purchases.append("L%d@%d" % [GameData.factory_level, int(elapsed / 60.0)])
+		if metrics.get("hands_off_min", -1.0) < 0.0:
+			metrics["hands_off_min"] = snappedf(elapsed / 60.0, 0.1)
+		return
 	_accept_offers()
 	_queue_work()
 	_hands_on()
@@ -255,6 +268,7 @@ func _finish() -> void:
 		if not t.is_engineer:
 			fam.append(t.geometry_familiarity.duplicate())
 	r["tech_familiarity"] = fam
+	r["unlocked"] = Progression.unlocked.keys()
 	if GameData.has_method("bot_extra_metrics"):
 		r.merge(GameData.bot_extra_metrics())
 	if away_test > 0.0:

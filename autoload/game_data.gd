@@ -1882,6 +1882,7 @@ func accept_contract_offer(offer: Contract) -> bool:
 	contract_offers.erase(offer)
 	offer.start()
 	contracts.append(offer)
+	Progression.on_contract_accepted(offer)
 	auto_assign_engineers()
 	contract_offers_changed.emit()
 	contract_updated.emit(offer)
@@ -2169,6 +2170,7 @@ func simulate(delta: float) -> void:
 	_process_engineers(delta)
 	_process_contracts(delta)
 	_process_applicant_pool(delta)
+	Progression.simulate(delta)
 
 
 func record_station_run(station_id: String, cycle_seconds: float, flagged_defect: bool) -> void:
@@ -3393,6 +3395,7 @@ func to_save_dict() -> Dictionary:
 
 	return {
 		"format_version": SAVE_FORMAT_VERSION,
+		"progression": Progression.to_save_dict(),
 		"economy_version": ECONOMY_VERSION,
 		"currency": currency,
 		"gems": gems,
@@ -3598,6 +3601,7 @@ func load_from_dict(data: Dictionary) -> bool:
 		tech.routing_strategy = crew_routing_strategy
 		cover_all_stations(tech)
 
+	Progression.load_from_dict(data.get("progression", null))
 	auto_assign_engineers()
 	_emit_all_loaded_signals()
 	return true
