@@ -200,22 +200,29 @@ var geometry_familiarity: Dictionary = {}
 ## touched yet, exactly matching "the skill rating you see IS the
 ## familiarity baseline."
 func familiarity_for_geometry(geometry_name: String, department_name: String) -> int:
+	return floori(familiarity_progress(geometry_name, department_name))
+
+
+## The same figure with the fraction toward the next star (0.0-5.0).
+## Hands-on experience accumulates in small steps (EXPERIENCE_GAIN_PER_RUN),
+## so a worker masters a geometry over a contract or two, not one part.
+func familiarity_progress(geometry_name: String, department_name: String) -> float:
 	if geometry_familiarity.has(geometry_name):
-		return geometry_familiarity[geometry_name]
-	return department_skill.get(department_name, 0)
+		return maxf(float(geometry_familiarity[geometry_name]), float(department_skill.get(department_name, 0)))
+	return float(department_skill.get(department_name, 0))
 
 
 ## For Engineers' diagnosis and passive learning, which aren't tied to one
 ## department: builds from their overall baseline for the geometry rather
 ## than a single department's skill.
 func gain_general_experience(geometry_name: String, amount: int) -> void:
-	var current := roundi(shopwide_familiarity_for_geometry(geometry_name))
-	geometry_familiarity[geometry_name] = clampi(current + amount, 0, 5)
+	var current := shopwide_familiarity_for_geometry(geometry_name)
+	geometry_familiarity[geometry_name] = clampf(current + amount, 0.0, 5.0)
 
 
-func gain_experience(geometry_name: String, department_name: String, amount: int) -> void:
-	var current := familiarity_for_geometry(geometry_name, department_name)
-	geometry_familiarity[geometry_name] = clampi(current + amount, 0, 5)
+func gain_experience(geometry_name: String, department_name: String, amount: float) -> void:
+	var current := familiarity_progress(geometry_name, department_name)
+	geometry_familiarity[geometry_name] = clampf(current + amount, 0.0, 5.0)
 
 ## Design doc Section 7, "Routing strategy": which of this technician's OTHER
 ## assigned stations they head to next once there's nothing left to do at
@@ -867,7 +874,10 @@ static func from_dict(data: Dictionary) -> Technician:
 	# a technician had actually gained hands-on experience, and from then on
 	# every load blew up in _int_valued_dict() and left the whole roster as
 	# nulls. See familiarity_for_geometry()/gain_experience() for the real shape.
-	tech.geometry_familiarity = _int_valued_dict(data.get("geometry_familiarity", {}))
+	tech.geometry_familiarity = {}
+	var fam: Dictionary = data.get("geometry_familiarity", {})
+	for geometry in fam:
+		tech.geometry_familiarity[str(geometry)] = float(fam[geometry])
 	tech.backfill_department_skills()
 	tech.assigned_contract_ids.clear()
 	for id in data.get("assigned_contract_ids", []):

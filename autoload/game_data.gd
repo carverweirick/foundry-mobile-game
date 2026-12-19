@@ -1201,9 +1201,9 @@ func crew_best_familiarity_stars(geometry_name: String) -> float:
 		return 0.0
 	var total := 0.0
 	for department in Technician.TECHNICIAN_DEPARTMENTS:
-		var best := 0
+		var best := 0.0
 		for tech in technicians:
-			best = maxi(best, tech.familiarity_for_geometry(geometry_name, department))
+			best = maxf(best, tech.familiarity_progress(geometry_name, department))
 		total += best
 	return total / Technician.TECHNICIAN_DEPARTMENTS.size()
 
@@ -3133,12 +3133,12 @@ func familiarity_multiplier_for_worker(geometry_name: String, department_name: S
 	return FAMILIARITY_MULTIPLIER[stars]
 
 
-## First-pass placeholder per-run experience gain (design request: "each
-## time they process a part of a certain geometry they gain some amount of
-## familiarity with that geometry") - deliberately small, so meaningfully
-## raising a specific geometry's familiarity above a worker's flat
-## department_skill baseline takes genuine repeat work, not one lucky part.
-const EXPERIENCE_GAIN_PER_RUN: int = 1
+## Stars a worker gains on a geometry per run they finish at a department
+## station. One part passes ~7 such stations, so ~0.4 star a part: an
+## Apprentice masters a geometry over 10-12 parts (about two Tier 1
+## contracts). It was a whole star per run, which maxed a worker out on a
+## single part and made defects vanish (design doc 29.4).
+const EXPERIENCE_GAIN_PER_RUN: float = 0.06
 
 
 ## Bumps geometry_name's familiarity at station_id up by stars, capped at 5
