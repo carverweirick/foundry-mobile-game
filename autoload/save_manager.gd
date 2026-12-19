@@ -50,10 +50,21 @@ const MAX_OFFLINE_CATCHUP_SECONDS: float = 3600.0
 ## than tens of thousands.
 const CATCHUP_SLICE_SECONDS: float = 0.25
 
+## Simulated seconds stepped per frame during a non-blocking catch-up - about
+## a fifth of a second of work on a desktop, so an hour takes ~12 frames.
+const CATCHUP_SECONDS_PER_FRAME: float = 300.0
+
+var _catchup_away: float = 0.0
+var _catchup_total: float = 0.0
+var _catchup_remaining: float = 0.0
+var _catchup_before: Dictionary = {}
+var last_catchup_summary: Dictionary = {}
+
 ## Emitted after a catch-up actually ran, for a "here's what happened while you
 ## were away" summary. away_seconds is the real time gone (before capping);
 ## simulated_seconds is what was actually applied.
 signal offline_catchup_finished(away_seconds: float, simulated_seconds: float, summary: Dictionary)
+signal catchup_started(away_seconds: float)
 
 signal game_saved()
 signal game_loaded()
@@ -66,6 +77,9 @@ var _ready_to_autosave: bool = false
 
 
 func _process(delta: float) -> void:
+	if _catchup_remaining > 0.0:
+		_catchup_chunk(CATCHUP_SECONDS_PER_FRAME)
+		return
 	if not _ready_to_autosave:
 		return
 	_autosave_elapsed += delta
@@ -82,7 +96,9 @@ func _process(delta: float) -> void:
 func _notification(what: int) -> void:
 	match what:
 		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST:
-			if _ready_to_autosave:
+			# Mid catch-up the shop is only partly fast-forwarded; saving now
+			# would stamp it as current and lose the rest of the absence.
+			if _ready_to_autosave and _catchup_remaining <= 0.0:
 				save_game()
 
 
@@ -138,53 +154,105 @@ func apply_pending_save() -> bool:
 	return loaded
 
 
-## Step 3. Steps the simulation forward by however long the player was away,
-## capped at MAX_OFFLINE_CATCHUP_SECONDS. No-op when there's no save, when the
-## save predates this field, or when the clock says no meaningful time passed
-## (including a negative delta - a device clock that moved backwards must never
-## rewind the shop).
-func run_offline_catchup() -> void:
+## Step 3. Catches up on the time the player was away. The first
+## MAX_OFFLINE_CATCHUP_SECONDS step the real simulation (parts move, contracts
+## finish, deadlines run); anything past that, up to the night shift window,
+## is paid by Progression.run_night_shift() without moving the floor. No-op
+## when there's no save, when the save predates the stamp, or when the clock
+## says no meaningful time passed (a device clock that moved backwards must
+## never rewind the shop).
+##
+## The stepped part runs over several frames (CATCHUP_SECONDS_PER_FRAME) so
+## the recap can show progress instead of the app freezing at boot; pass
+## blocking = true to do it all at once (tests, the playthrough bot).
+func run_offline_catchup(blocking: bool = false) -> void:
 	if _pending_save.is_empty():
 		return
 	var saved_at := float(_pending_save.get("saved_at_unix", 0.0))
 	if saved_at <= 0.0:
 		return
+	_start_catchup(Time.get_unix_time_from_system() - saved_at, blocking)
 
-	var away := Time.get_unix_time_from_system() - saved_at
+
+func _start_catchup(away: float, blocking: bool) -> void:
 	if away < CATCHUP_SLICE_SECONDS:
 		return
-
-	var to_simulate: float = minf(away, MAX_OFFLINE_CATCHUP_SECONDS)
-	var before := _progress_snapshot()
-
-	# is_catching_up suppresses every Station's visual work for the duration -
-	# there's nobody watching a timer bar that's about to be rewritten
-	# thousands of times for a single visible frame - and stops GameData's own
-	# _process() from double-stepping the sim on top of this loop.
+	_catchup_away = away
+	_catchup_total = minf(away, MAX_OFFLINE_CATCHUP_SECONDS)
+	_catchup_remaining = _catchup_total
+	_catchup_before = _progress_snapshot()
 	GameData.is_catching_up = true
-	var remaining := to_simulate
-	while remaining > 0.0:
-		var slice: float = minf(CATCHUP_SLICE_SECONDS, remaining)
+	catchup_started.emit(away)
+	if blocking:
+		while _catchup_remaining > 0.0:
+			_catchup_chunk(INF)
+	else:
+		_catchup_chunk(CATCHUP_SECONDS_PER_FRAME)
+
+
+func is_catching_up() -> bool:
+	return _catchup_remaining > 0.0
+
+
+## 0..1 through the stepped part of the catch-up.
+func catchup_progress() -> float:
+	if _catchup_total <= 0.0:
+		return 1.0
+	return 1.0 - _catchup_remaining / _catchup_total
+
+
+func _catchup_chunk(budget: float) -> void:
+	var stepped := 0.0
+	while _catchup_remaining > 0.0 and stepped < budget:
+		var slice: float = minf(CATCHUP_SLICE_SECONDS, _catchup_remaining)
 		GameData.simulate(slice)
-		remaining -= slice
+		_catchup_remaining -= slice
+		stepped += slice
+	if _catchup_remaining <= 0.0:
+		_finish_catchup()
+
+
+func _finish_catchup() -> void:
+	_catchup_remaining = 0.0
 	GameData.is_catching_up = false
+	var summary := _progress_delta(_catchup_before)
+	# The night shift covers the rest of the absence, up to its window.
+	var window := Progression.night_shift_window_seconds()
+	var night_seconds := maxf(minf(_catchup_away, window) - _catchup_total, 0.0)
+	summary["night_shift"] = Progression.run_night_shift(night_seconds) if night_seconds > 0.0 else {}
+	summary["night_shift_blocker"] = Progression.night_shift_blocker()
+	summary["window_seconds"] = window
+	summary["unpaid_seconds"] = maxf(_catchup_away - maxf(window, _catchup_total), 0.0)
+	last_catchup_summary = summary
+	offline_catchup_finished.emit(_catchup_away, _catchup_total, summary)
 
-	var summary := _progress_delta(before)
-	offline_catchup_finished.emit(away, to_simulate, summary)
+
+## The playthrough bot's "player leaves for `seconds`": save, back-date the
+## stamp, read it back and catch up. Returns the recap summary.
+func debug_simulate_away(seconds: float) -> Dictionary:
+	save_game()
+	read_save_file()
+	_pending_save["saved_at_unix"] = Time.get_unix_time_from_system() - seconds
+	_start_catchup(seconds, true)
+	var out := last_catchup_summary.duplicate(true)
+	var paid := Progression.collect_night_shift()
+	out["night_shift_paid"] = paid.get("gold", 0)
+	return out
 
 
-## What changed across a catch-up, for the returning-player summary. Kept to
-## things a player would actually want reported rather than every field that
-## moved.
+## What changed across a catch-up, for the returning-player recap.
 func _progress_snapshot() -> Dictionary:
-	var shipped := 0
+	var done := 0
 	for c in GameData.contracts:
-		shipped += c.quantity_shipped
+		if c.is_complete:
+			done += 1
 	return {
 		"currency": GameData.currency,
 		"reputation": GameData.reputation,
-		"parts_shipped": shipped,
-		"defects": GameData.count_unresolved_defects(),
+		"parts_sold": GameData.sales_total_parts,
+		"gold_sold": GameData.sales_total_gold,
+		"contracts_done": done,
+		"factory_exp": GameData.factory_exp,
 	}
 
 
@@ -192,9 +260,14 @@ func _progress_delta(before: Dictionary) -> Dictionary:
 	var after := _progress_snapshot()
 	return {
 		"currency_earned": after["currency"] - before["currency"],
+		"sales_gold": after["gold_sold"] - before["gold_sold"],
 		"reputation_change": after["reputation"] - before["reputation"],
-		"parts_shipped": after["parts_shipped"] - before["parts_shipped"],
-		"defects_now": after["defects"],
+		"parts_shipped": after["parts_sold"] - before["parts_sold"],
+		"contracts_done": after["contracts_done"] - before["contracts_done"],
+		"factory_exp": after["factory_exp"] - before["factory_exp"],
+		"defects_now": GameData.nc_parts_needing_player(),
+		"offers_now": GameData.contract_offers.size(),
+		"free_slots": GameData.max_active_contracts() - GameData.get_active_contracts().size(),
 	}
 
 

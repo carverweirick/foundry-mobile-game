@@ -16,6 +16,7 @@ var elapsed := 0.0
 var _step_count := 0
 var away_test := 0.0 # >0: after `minutes` of play, run an offline catch-up of this many seconds
 var dump := false
+var save_away := 0.0 # >0: save at the end, stamped this many seconds in the past
 
 var metrics := {
 	"first_production_min": -1.0,
@@ -36,6 +37,7 @@ func setup(p_tree: SceneTree, p_main: Node, args: Dictionary) -> void:
 	seed_value = int(args.get("seed", "1"))
 	away_test = float(args.get("away", "0"))
 	dump = args.get("dump", "0") == "1"
+	save_away = float(args.get("save_away", "0"))
 	seed(seed_value)
 
 
@@ -273,6 +275,16 @@ func _finish() -> void:
 		r.merge(GameData.bot_extra_metrics())
 	if away_test > 0.0:
 		r.merge(_away_test())
+	if save_away > 0.0:
+		var sm = tree.root.get_node("SaveManager")
+		sm.save_game()
+		var f := FileAccess.open(sm.SAVE_PATH, FileAccess.READ)
+		var data: Dictionary = JSON.parse_string(f.get_as_text())
+		f.close()
+		data["saved_at_unix"] = Time.get_unix_time_from_system() - save_away
+		f = FileAccess.open(sm.SAVE_PATH, FileAccess.WRITE)
+		f.store_string(JSON.stringify(data))
+		f.close()
 	if dump:
 		print(dump_state())
 	print("BOT_RESULT " + JSON.stringify(r))

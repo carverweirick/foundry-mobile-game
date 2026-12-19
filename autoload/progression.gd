@@ -25,6 +25,8 @@ var unlocked: Dictionary = {}
 const UNLOCKS := [
 	{"id": "keep_running", "name": "Keep running", "when": "_first_contract_done",
 		"text": "Contracts can now queue their own parts. Tap Auto on a contract."},
+	{"id": "night_shift", "name": "Night shift", "when": "_first_contract_done",
+		"text": "While you're away, your crew keeps a night shift going and you collect what it earned."},
 	{"id": "nc_auto", "name": "NC auto-decide", "when": "_first_defect_seen",
 		"text": "Defective parts can be decided for you: rework if it teaches, scrap if not."},
 	{"id": "sales_rep", "name": "Sales Rep", "when": "_factory_level_2",
@@ -254,6 +256,109 @@ func _nc_auto_step() -> void:
 			GameData.scrap_nc_part(part)
 
 
+# --- Night shift (time away past the stepped catch-up) -------------------------
+
+## SaveManager steps the real simulation for the first hour away
+## (MAX_OFFLINE_CATCHUP_SECONDS) - accurate, but ~0.7s of work per simulated
+## hour, so a whole night can't be stepped. Past that the night shift pays out
+## by formula: the line's parts per hour x profit per part x the night shift
+## rate x the mastery bonus. Deadlines don't move during it (staging open
+## call 1), so being away never costs Reputation; nothing on the floor moves
+## either - it's repeat work, paid as gold and Factory EXP.
+const NIGHT_SHIFT_BASE_RATE: float = 0.5
+const NIGHT_SHIFT_RATE_PER_LEVEL: float = 0.06
+const NIGHT_SHIFT_MAX_RATE_LEVEL: int = 5
+const NIGHT_SHIFT_BASE_HOURS: float = 2.0
+const NIGHT_SHIFT_HOURS_PER_LEVEL: float = 2.0
+const NIGHT_SHIFT_MAX_WINDOW_LEVEL: int = 5
+## Each mastered geometry (100% familiarity) adds this much to the night
+## shift - the long-term payoff for learning parts properly.
+const MASTERY_BONUS_PER_GEOMETRY: float = 0.1
+const MASTERY_BONUS_MAX: float = 1.0
+const NIGHT_SHIFT_EXP_PER_PART: int = 4
+
+var night_shift_rate_level: int = 0
+var night_shift_window_level: int = 0
+## Earned but not collected yet (the recap's Collect button). Saved, so
+## closing the app before tapping Collect loses nothing.
+var pending_night_shift: Dictionary = {}
+
+
+func night_shift_window_seconds() -> float:
+	return (NIGHT_SHIFT_BASE_HOURS + NIGHT_SHIFT_HOURS_PER_LEVEL * night_shift_window_level) * 3600.0
+
+
+func night_shift_rate() -> float:
+	return NIGHT_SHIFT_BASE_RATE + NIGHT_SHIFT_RATE_PER_LEVEL * night_shift_rate_level
+
+
+## Geometries the shop has mastered (familiarity 100%).
+func mastered_geometries() -> Array[String]:
+	var out: Array[String] = []
+	for geometry in GameData.geometry_familiarity:
+		if GameData.geometry_familiarity_percent(geometry) >= 100.0:
+			out.append(geometry)
+	return out
+
+
+func mastery_multiplier() -> float:
+	return 1.0 + minf(mastered_geometries().size() * MASTERY_BONUS_PER_GEOMETRY, MASTERY_BONUS_MAX)
+
+
+func has_floor_crew() -> bool:
+	for tech in GameData.technicians:
+		if not tech.is_engineer:
+			return true
+	return false
+
+
+## "" when the night shift runs, otherwise why it doesn't.
+func night_shift_blocker() -> String:
+	if not is_unlocked("night_shift"):
+		return "Finish your first contract to start a night shift"
+	if not has_floor_crew():
+		return "Hire a Technician - nobody's on the floor overnight"
+	return ""
+
+
+func night_shift_parts_per_hour() -> float:
+	if night_shift_blocker() != "":
+		return 0.0
+	return GameData.line_parts_per_hour() * night_shift_rate()
+
+
+func night_shift_gold_per_hour() -> float:
+	return night_shift_parts_per_hour() * GameData.profit_per_part_estimate() * mastery_multiplier()
+
+
+## Works out what `seconds` of night shift earned and adds it to the pending
+## pay. Returns this stretch's {seconds, gold, exp, parts}.
+func run_night_shift(seconds: float) -> Dictionary:
+	var hours := maxf(seconds, 0.0) / 3600.0
+	var parts := night_shift_parts_per_hour() * hours
+	var result := {
+		"seconds": seconds if parts > 0.0 else 0.0,
+		"gold": roundi(night_shift_gold_per_hour() * hours),
+		"exp": roundi(parts * NIGHT_SHIFT_EXP_PER_PART),
+		"parts": floori(parts),
+	}
+	for key in result:
+		pending_night_shift[key] = pending_night_shift.get(key, 0) + result[key]
+	return result
+
+
+func collect_night_shift() -> Dictionary:
+	var paid := pending_night_shift.duplicate()
+	pending_night_shift = {}
+	GameData._pay(int(paid.get("gold", 0)))
+	GameData._award_factory_exp(int(paid.get("exp", 0)))
+	lifetime_night_shift_gold += int(paid.get("gold", 0))
+	return paid
+
+
+var lifetime_night_shift_gold: int = 0
+
+
 # --- Saving -------------------------------------------------------------------
 
 func reset_for_new_game() -> void:
@@ -263,6 +368,10 @@ func reset_for_new_game() -> void:
 	nc_auto_enabled = true
 	_automation_elapsed = 0.0
 	_nc_waiting = {}
+	night_shift_rate_level = 0
+	night_shift_window_level = 0
+	pending_night_shift = {}
+	lifetime_night_shift_gold = 0
 
 
 func to_save_dict() -> Dictionary:
@@ -271,6 +380,10 @@ func to_save_dict() -> Dictionary:
 		"keep_running_default": keep_running_default,
 		"sales_rep_enabled": sales_rep_enabled,
 		"nc_auto_enabled": nc_auto_enabled,
+		"night_shift_rate_level": night_shift_rate_level,
+		"night_shift_window_level": night_shift_window_level,
+		"pending_night_shift": pending_night_shift.duplicate(),
+		"lifetime_night_shift_gold": lifetime_night_shift_gold,
 	}
 
 
@@ -285,4 +398,10 @@ func load_from_dict(data) -> void:
 	keep_running_default = bool(data.get("keep_running_default", true))
 	sales_rep_enabled = bool(data.get("sales_rep_enabled", true))
 	nc_auto_enabled = bool(data.get("nc_auto_enabled", true))
+	night_shift_rate_level = int(data.get("night_shift_rate_level", 0))
+	night_shift_window_level = int(data.get("night_shift_window_level", 0))
+	var pending: Dictionary = data.get("pending_night_shift", {})
+	for key in pending:
+		pending_night_shift[str(key)] = pending[key]
+	lifetime_night_shift_gold = int(data.get("lifetime_night_shift_gold", 0))
 	automation_changed.emit()

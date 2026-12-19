@@ -774,8 +774,25 @@ func _spawn_stations() -> void:
 ## existence at once rather than one hire at a time.
 func _finish_save_boot() -> void:
 	SaveManager.apply_pending_save()
+	SaveManager.catchup_started.connect(_on_catchup_started, CONNECT_ONE_SHOT)
 	SaveManager.run_offline_catchup()
+	# Night shift pay left uncollected (app closed on the recap) and no recap
+	# this time: pay it rather than strand it.
+	if _recap == null and not Progression.pending_night_shift.is_empty():
+		Progression.collect_night_shift()
 	_sync_technician_sprites()
+
+
+## The returning-player recap - only for a real absence.
+func _on_catchup_started(away: float) -> void:
+	if away < RecapScreen.MIN_AWAY_SECONDS:
+		return
+	_recap = RecapScreen.new()
+	add_child(_recap)
+	_recap.start(away)
+
+
+var _recap: RecapScreen = null
 
 
 ## Called immediately (buy_printer() succeeding) rather than requiring a
