@@ -1,0 +1,38 @@
+# Staging roadmap (branch `staging`)
+
+User brief (2026-12-18): build out the rest of the game on `staging`, leave
+`main` alone. Idle layer (plan below) + every remaining design doc feature +
+onboarding, gating, recap, balance, audio, engagement mechanics that are fair
+(no manipulative monetization). Commit as I go, check each step with the
+playthrough bot (`tools/sim/bot.sh`), post short progress notes.
+
+Working copy: `~/foundry-staging` (Linux disk; the OneDrive repo's `.git`
+has cloud-only placeholder files and can't be written from WSL while
+OneDrive isn't running). Headless Godot: `~/tools/godot/`.
+
+## Open calls - my picks
+1. Deadlines pause during the estimated (night shift) part of time away: **yes**.
+2. Automation unlocks free at milestones; upgrade levels are bought with gold.
+3. Night shift starts at 50% of the live rate; window 2h, upgradable to 12h.
+4. NC parts get a default disposition (rework if it teaches, else scrap) -
+   on by default, switchable to manual.
+
+## Engagement mechanics chosen (research summary)
+Kept: reduced-rate offline earnings with an upgradable cap (Egg, Inc.-style),
+career goals that unlock things and pay out (Two Point-style), a daily
+objective set that never punishes a missed day (Duolingo-style lesson: a
+small daily goal, no streak loss), visible milestones, short early timers so
+no wall. Rejected: random daily reward boxes (slot-machine schedule), streaks
+that reset, paid timers, ads, FOMO limited-time offers, energy systems.
+Prestige is deferred to the full incremental rework.
+
+## Milestones
+- [x] M0 Bot in repo; fixes it found (Engineers auto-assign; NC parts don't block replacements)
+- [ ] M1 Familiarity grows per part, mastery defined
+- [ ] M2 Automation: Keep running, Sales Rep, NC default disposition
+- [ ] M3 Night shift + offline window + recap screen
+- [ ] M4 Goals + unlock gating + daily orders
+- [ ] M5 Onboarding: founder, zero-risk first part, Traveler Card
+- [ ] M6 Audio
+- [ ] M7 Idle upgrades card + balance pass
+- [ ] M8 Remaining design doc features (recurring flagships, performance bonuses, tier flavor, settings, ...)

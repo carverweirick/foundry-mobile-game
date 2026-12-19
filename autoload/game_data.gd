@@ -607,6 +607,7 @@ func hire_applicant(applicant: Technician) -> bool:
 	technicians.append(applicant)
 	applicant.routing_strategy = crew_routing_strategy
 	cover_all_stations(applicant)
+	auto_assign_engineers()
 	applicant_pool_changed.emit()
 	return true
 
@@ -1008,7 +1009,7 @@ func unregister_part(part: Part) -> void:
 func count_parts_in_pipeline(contract_id: int) -> int:
 	var count := 0
 	for p in active_parts:
-		if p.contract_id == contract_id and p.counts_toward_contract:
+		if p.contract_id == contract_id and p.counts_toward_contract and not p.is_defective:
 			count += 1
 	return count
 
@@ -1022,7 +1023,10 @@ func count_parts_in_pipeline(contract_id: int) -> int:
 func in_flight_counts_for_contract(contract_id: int) -> Dictionary:
 	var counts := {}
 	for p in active_parts:
-		if p.contract_id == contract_id and p.counts_toward_contract:
+		# A flagged part waiting on the NC shelf will never ship as-is (rework
+		# makes it learning-only, scrap removes it), so it doesn't hold a
+		# slot: a replacement can be queued straight away.
+		if p.contract_id == contract_id and p.counts_toward_contract and not p.is_defective:
 			counts[p.line_item_index] = counts.get(p.line_item_index, 0) + 1
 	return counts
 
@@ -1878,6 +1882,7 @@ func accept_contract_offer(offer: Contract) -> bool:
 	contract_offers.erase(offer)
 	offer.start()
 	contracts.append(offer)
+	auto_assign_engineers()
 	contract_offers_changed.emit()
 	contract_updated.emit(offer)
 	return true
@@ -2405,6 +2410,35 @@ func engineer_for_contract(contract_id: int) -> Technician:
 		if tech.is_engineer and tech.assigned_contract_ids.has(contract_id):
 			return tech
 	return null
+
+
+## Gives every active contract without an Engineer the least-busy one, so a
+## hired Engineer always has work - before this, an Engineer nobody had
+## assigned by hand left every defective part undiagnosed forever and the
+## contract stalled (found by the playthrough bot, 2026-12-18). The player
+## can still move them with the contract's Engineer button.
+func auto_assign_engineers() -> void:
+	var crew := engineers()
+	if crew.is_empty():
+		return
+	for contract in get_active_contracts():
+		if contract.is_complete or engineer_for_contract(contract.contract_id) != null:
+			continue
+		var best: Technician = null
+		for eng in crew:
+			if best == null or _open_contract_count(eng) < _open_contract_count(best):
+				best = eng
+		best.assigned_contract_ids.append(contract.contract_id)
+	nc_shelf_changed.emit()
+
+
+func _open_contract_count(engineer: Technician) -> int:
+	var n := 0
+	for id in engineer.assigned_contract_ids:
+		var c := get_contract(id)
+		if c != null and not c.is_complete:
+			n += 1
+	return n
 
 
 ## One Engineer per contract; null clears it.
@@ -3564,6 +3598,7 @@ func load_from_dict(data: Dictionary) -> bool:
 		tech.routing_strategy = crew_routing_strategy
 		cover_all_stations(tech)
 
+	auto_assign_engineers()
 	_emit_all_loaded_signals()
 	return true
 
