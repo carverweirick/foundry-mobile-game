@@ -427,6 +427,7 @@ func _refresh_offer_detail() -> void:
 	else:
 		_detail_payment.text = "Pays %dg per good part shipped, +%dg if finished on time" % [
 			GameData.contract_per_part_amount(offer), GameData.contract_early_bonus(offer)]
+	_detail_payment.text += " and +%d Reputation." % GameData.reputation_gain_for(offer)
 	var blocker := GameData.offer_blocker(offer)
 	_detail_blocker.text = blocker
 	_detail_blocker.visible = blocker != ""

@@ -617,6 +617,90 @@ func collect_night_shift() -> Dictionary:
 var lifetime_night_shift_gold: int = 0
 
 
+# --- Shop upgrades (design doc 31.7's upgrade tree, first pass) --------------
+# Permanent perks bought with gold (gems top up, like every purchase). They
+# are the late-game gold sink the balance pass found missing: a shop that has
+# maxed its stations still has these to buy. Each appears once its feature
+# unlocks. Price = base x growth^level.
+
+signal upgrades_changed()
+
+const UPGRADES: Array[Dictionary] = [
+	{"id": "night_window", "name": "Night shift hours", "max": 5, "base": 500, "growth": 2.2, "unlock": "night_shift",
+		"text": "+2h of night shift pay while you're away"},
+	{"id": "night_rate", "name": "Night shift pay", "max": 5, "base": 800, "growth": 2.2, "unlock": "night_shift",
+		"text": "Night shift pays 6% more of your line's rate"},
+	{"id": "carts", "name": "Parts carts", "max": 3, "base": 900, "growth": 2.5, "unlock": "team",
+		"text": "Technicians move 10% faster between stations"},
+	{"id": "process_control", "name": "Process control", "max": 4, "base": 1200, "growth": 2.4, "unlock": "nc",
+		"text": "5% fewer defects at every station"},
+	{"id": "sales_office", "name": "Sales office", "max": 3, "base": 2500, "growth": 3.0, "unlock": "factory",
+		"text": "+1 active contract slot"},
+]
+const CART_SPEED_PER_LEVEL: float = 0.10
+const PROCESS_CONTROL_PER_LEVEL: float = 0.05
+
+var upgrade_levels: Dictionary = {}
+
+
+func upgrade_info(id: String) -> Dictionary:
+	for u in UPGRADES:
+		if u.id == id:
+			return u
+	return {}
+
+
+func upgrade_level(id: String) -> int:
+	match id:
+		"night_window": return night_shift_window_level
+		"night_rate": return night_shift_rate_level
+	return int(upgrade_levels.get(id, 0))
+
+
+func upgrade_visible(id: String) -> bool:
+	return is_unlocked(String(upgrade_info(id).get("unlock", "")))
+
+
+func upgrade_maxed(id: String) -> bool:
+	return upgrade_level(id) >= int(upgrade_info(id).get("max", 0))
+
+
+func upgrade_cost(id: String) -> int:
+	var u := upgrade_info(id)
+	if u.is_empty():
+		return 0
+	return roundi(float(u.base) * pow(float(u.growth), upgrade_level(id)) / 10.0) * 10
+
+
+func can_buy_upgrade(id: String) -> bool:
+	return upgrade_visible(id) and not upgrade_maxed(id) and GameData.can_afford_with_gems(upgrade_cost(id))
+
+
+func buy_upgrade(id: String) -> bool:
+	if not can_buy_upgrade(id) or not GameData.try_spend_with_gems(upgrade_cost(id)):
+		return false
+	match id:
+		"night_window": night_shift_window_level += 1
+		"night_rate": night_shift_rate_level += 1
+		_: upgrade_levels[id] = upgrade_level(id) + 1
+	note("upgrades")
+	Sfx.play("unlock")
+	upgrades_changed.emit()
+	return true
+
+
+func walk_speed_multiplier() -> float:
+	return 1.0 + CART_SPEED_PER_LEVEL * upgrade_level("carts")
+
+
+func defect_risk_multiplier() -> float:
+	return pow(1.0 - PROCESS_CONTROL_PER_LEVEL, upgrade_level("process_control"))
+
+
+func extra_contract_slots() -> int:
+	return upgrade_level("sales_office")
+
+
 # --- Tutorial state (the Tutorial node in main.tscn drives the steps) ----------
 
 ## Step index into Tutorial.STEPS; tutorial_done once finished or skipped.
@@ -655,6 +739,7 @@ func reset_for_new_game() -> void:
 	_nc_waiting = {}
 	night_shift_rate_level = 0
 	night_shift_window_level = 0
+	upgrade_levels = {}
 	pending_night_shift = {}
 	lifetime_night_shift_gold = 0
 	counters = {}
@@ -676,6 +761,7 @@ func to_save_dict() -> Dictionary:
 		"nc_auto_enabled": nc_auto_enabled,
 		"night_shift_rate_level": night_shift_rate_level,
 		"night_shift_window_level": night_shift_window_level,
+		"upgrade_levels": upgrade_levels.duplicate(),
 		"pending_night_shift": pending_night_shift.duplicate(),
 		"lifetime_night_shift_gold": lifetime_night_shift_gold,
 		"counters": counters.duplicate(),
@@ -706,6 +792,11 @@ func load_from_dict(data) -> void:
 	nc_auto_enabled = bool(data.get("nc_auto_enabled", true))
 	night_shift_rate_level = int(data.get("night_shift_rate_level", 0))
 	night_shift_window_level = int(data.get("night_shift_window_level", 0))
+	upgrade_levels = {}
+	var saved_upgrades = data.get("upgrade_levels", {})
+	if typeof(saved_upgrades) == TYPE_DICTIONARY:
+		for key in saved_upgrades:
+			upgrade_levels[String(key)] = int(saved_upgrades[key])
 	var pending: Dictionary = data.get("pending_night_shift", {})
 	for key in pending:
 		pending_night_shift[str(key)] = pending[key]

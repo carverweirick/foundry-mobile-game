@@ -233,6 +233,8 @@ func _decide() -> void:
 			_accept_offers()
 		if GameData.can_level_up_factory() and GameData.can_afford_factory_level_up() and GameData.level_up_factory():
 			metrics.purchases.append("L%d@%d" % [GameData.factory_level, int(elapsed / 60.0)])
+		if _step_count % (DECIDE_EVERY * 30) == 0:
+			_buy_upgrades(["night_window", "night_rate", "sales_office"])
 		if metrics.get("hands_off_min", -1.0) < 0.0:
 			metrics["hands_off_min"] = snappedf(elapsed / 60.0, 0.1)
 		return
@@ -362,6 +364,19 @@ func _grow() -> void:
 				best_label = "tech"
 	if best_action.is_valid() and best_action.call() and best_label != "tech":
 		metrics.purchases.append("%s@%d" % [best_label, int(elapsed / 60.0)])
+	elif not best_action.is_valid():
+		_buy_upgrades(["process_control", "carts", "sales_office"])
+
+
+## Shop upgrades with gold to spare (twice the price in hand), cheapest first.
+func _buy_upgrades(ids: Array) -> void:
+	var best := ""
+	for id in ids:
+		if Progression.can_buy_upgrade(id) and GameData.currency >= 2 * Progression.upgrade_cost(id):
+			if best == "" or Progression.upgrade_cost(id) < Progression.upgrade_cost(best):
+				best = id
+	if best != "" and Progression.buy_upgrade(best):
+		metrics.purchases.append("%s%d@%d" % [best, Progression.upgrade_level(best), int(elapsed / 60.0)])
 
 
 func _track() -> void:

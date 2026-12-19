@@ -34,5 +34,5 @@ Prestige is deferred to the full incremental rework.
 - [x] M4 Goals + unlock gating + daily orders
 - [x] M5 Onboarding: founder, zero-risk first part, Traveler Card (tutorial bot: done in ~9 sim-min, 3/3 seeds)
 - [x] M6 Audio: 8 synthesized effects + shop-floor ambience loop (tools/gen_sfx.py), volume in Settings
-- [ ] M7 Idle upgrades card + balance pass
+- [x] M7 Shop Upgrades card (5 perks) + Reputation pace (grow bot 4h: rep 63-67 was 96, idle gold 3-5k was 9-10k)
 - [ ] M8 Remaining design doc features (recurring flagships, performance bonuses, tier flavor, settings, ...)

@@ -772,6 +772,12 @@ var reputation: int = 0
 ## rate raises Reputation, missing deadlines or shipping too many defective
 ## parts lowers it, no concrete numbers given.
 const REPUTATION_GAIN_ON_TIME_COMPLETE: int = 8
+## Staging balance pass: Reputation from an on-time contract scales with its
+## tier, and work below the shop's current tier earns a fraction - routine
+## jobs keep relationships warm but don't build a name. A flat 8 had an
+## optimizing bot at 96/100 in four hours.
+const REPUTATION_GAIN_BY_TIER := {1: 5, 2: 7, 3: 9, 4: 11}
+const REPUTATION_BELOW_TIER_SHARE: float = 0.35
 const REPUTATION_LOSS_MISSED_DEADLINE: int = 10
 const REPUTATION_LOSS_DEFECTIVE_SHIP: int = 2
 
@@ -1611,7 +1617,7 @@ func credit_contract_shipment(contract: Contract, part: Part) -> void:
 		# the miss already landed once, at the moment the deadline passed.
 		if not contract.deadline_penalty_applied:
 			_pay(contract_early_bonus(contract))
-			_adjust_reputation(REPUTATION_GAIN_ON_TIME_COMPLETE)
+			_adjust_reputation(reputation_gain_for(contract))
 			_adjust_relationship(contract.customer_name, RELATIONSHIP_GAIN_ON_TIME_COMPLETE)
 			var gem_reward: int = ON_TIME_GEM_REWARD.get(contract.tier, 0)
 			if gem_reward > 0:
@@ -1691,6 +1697,14 @@ func report_lost_defective_shipment(contract: Contract) -> void:
 	_adjust_reputation(-REPUTATION_LOSS_DEFECTIVE_SHIP)
 	if contract != null:
 		_adjust_relationship(contract.customer_name, -RELATIONSHIP_LOSS_DEFECTIVE_SHIP)
+
+
+## Reputation an on-time finish of this contract would add.
+func reputation_gain_for(contract: Contract) -> int:
+	var gain := float(REPUTATION_GAIN_BY_TIER.get(int(contract.tier), REPUTATION_GAIN_ON_TIME_COMPLETE))
+	if int(contract.tier) < _max_eligible_tier():
+		gain *= REPUTATION_BELOW_TIER_SHARE
+	return maxi(1, roundi(gain))
 
 
 func _max_eligible_tier() -> int:
@@ -1946,7 +1960,7 @@ const FACTORY_LEVEL_CONTRACT_CAP := {1: 2, 2: 3, 3: 4, 4: 5, 5: 6}
 
 
 func max_active_contracts() -> int:
-	return FACTORY_LEVEL_CONTRACT_CAP.get(factory_level, FACTORY_LEVEL_CONTRACT_CAP[1])
+	return FACTORY_LEVEL_CONTRACT_CAP.get(factory_level, FACTORY_LEVEL_CONTRACT_CAP[1]) + Progression.extra_contract_slots()
 
 
 func has_free_contract_slot() -> bool:

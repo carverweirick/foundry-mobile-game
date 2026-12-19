@@ -39,6 +39,11 @@ var station_by_id: Dictionary = {}
 var _refresh_elapsed: float = 0.0
 
 
+var _upgrades_body: VBoxContainer
+var _upgrades_card: Control
+var _upgrade_rows: Dictionary = {} # upgrade id -> {row, level, buy}
+
+
 func _on_ready() -> void:
 	_build_stats_header()
 	_build_growth()
@@ -408,11 +413,46 @@ func _build_growth() -> void:
 	_printer_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	printer_body.add_child(_printer_note)
 
+	# Shop upgrades: permanent perks (Progression.UPGRADES), one row each,
+	# shown once the feature they improve has unlocked.
+	_upgrades_body = _card_with_section("Shop Upgrades", "act_upgrade")
+	_upgrades_card = _upgrades_body.get_parent()
+	for u: Dictionary in Progression.UPGRADES:
+		var row := VBoxContainer.new()
+		row.add_theme_constant_override("separation", 1)
+		_upgrades_body.add_child(row)
+		var top := HBoxContainer.new()
+		top.add_theme_constant_override("separation", 6)
+		row.add_child(top)
+		var name_label := UiKit.label(String(u.name), UiKit.FONT_BODY)
+		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		top.add_child(name_label)
+		var level_label := UiKit.label("", UiKit.FONT_SMALL, "text_dim")
+		top.add_child(level_label)
+		var bottom := HBoxContainer.new()
+		bottom.add_theme_constant_override("separation", 6)
+		row.add_child(bottom)
+		var effect := UiKit.label(String(u.text), UiKit.FONT_SMALL, "text_dim")
+		effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		effect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bottom.add_child(effect)
+		var buy := UiKit.button("", "", "warn")
+		buy.custom_minimum_size = Vector2(96, 0)
+		buy.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var id: String = u.id
+		buy.pressed.connect(func() -> void:
+			Progression.buy_upgrade(id)
+			_refresh.call_deferred())
+		bottom.add_child(buy)
+		_upgrade_rows[id] = {"row": row, "level": level_label, "buy": buy}
+	Progression.upgrades_changed.connect(_refresh_if_open)
+
 
 ## Reaching the EXP threshold only makes the player eligible
 ## (can_level_up_factory()); leveling up is a deliberate paid action that
 ## previews both the price and the payroll it triggers before committing.
 func _refresh_growth() -> void:
+	_refresh_upgrades()
 	var level := GameData.factory_level
 	_level_title.text = "Level %d" % level
 	if GameData.is_factory_level_maxed():
@@ -471,6 +511,28 @@ func _refresh_growth() -> void:
 		_buy_printer_button.text = "Buy Printer\ncap reached"
 		_buy_printer_button.disabled = true
 		_printer_note.text = "Printer cap reached - level up the factory for more."
+
+
+func _refresh_upgrades() -> void:
+	var any := false
+	for id: String in _upgrade_rows:
+		var w: Dictionary = _upgrade_rows[id]
+		var visible := Progression.upgrade_visible(id)
+		(w.row as Control).visible = visible
+		any = any or visible
+		if not visible:
+			continue
+		var info := Progression.upgrade_info(id)
+		(w.level as Label).text = "Lv %d/%d" % [Progression.upgrade_level(id), int(info.max)]
+		var buy: Button = w.buy
+		if Progression.upgrade_maxed(id):
+			buy.text = "Maxed"
+			buy.disabled = true
+		else:
+			var cost := Progression.upgrade_cost(id)
+			buy.text = "Buy %dg" % cost
+			buy.disabled = not Progression.can_buy_upgrade(id)
+	_upgrades_card.visible = any
 
 
 ## Only effects that really happen at level-up (GameData.level_up_factory()

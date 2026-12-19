@@ -341,7 +341,7 @@ const INTERACT_SECONDS: float = 1.5
 ## Station.INTERACT_ANIM_FRAME_COUNT can keep deriving Clean's interaction
 ## flourish from whatever the handling time currently is).
 static func walk_speed() -> float:
-	return WALK_SPEED
+	return WALK_SPEED * Progression.walk_speed_multiplier()
 
 
 static func interact_seconds() -> float:

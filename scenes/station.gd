@@ -1760,7 +1760,7 @@ func _roll_defect_outcome(part: Part) -> int: # GameData.DefectCategory
 	var tech_mult := (
 		active_worker.defect_multiplier if active_worker != null else 1.0
 	)
-	var risk := base_risk * familiarity_mult * tech_mult * GameData.undiagnosed_risk_multiplier(station_id, geometry_name)
+	var risk := base_risk * familiarity_mult * tech_mult * GameData.undiagnosed_risk_multiplier(station_id, geometry_name) * Progression.defect_risk_multiplier()
 	# An Engineer's trial fix aimed at this station (design doc 28.7).
 	if part.fix_station_id != "" and GameData.defect_table_key(part.fix_station_id) == GameData.defect_table_key(station_id):
 		risk *= part.fix_risk_mult
