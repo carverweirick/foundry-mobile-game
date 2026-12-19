@@ -419,6 +419,7 @@ func _finish() -> void:
 			fam.append(t.geometry_familiarity.duplicate())
 	r["tech_familiarity"] = fam
 	r["unlocked"] = Progression.unlocked.keys()
+	r["repeat_orders"] = (GameData.contracts + GameData.contract_offers).filter(func(c): return c.is_repeat).size()
 	if GameData.has_method("bot_extra_metrics"):
 		r.merge(GameData.bot_extra_metrics())
 	if away_test > 0.0:

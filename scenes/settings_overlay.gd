@@ -71,6 +71,20 @@ func _on_ready() -> void:
 		Sfx.set_ambience_level((Sfx.ambience_level + 1) % Sfx.LEVELS.size())
 		_refresh.call_deferred())
 	content.add_child(_ambience_button)
+	# Start over (design doc Section 19's reset save). Two taps; the app
+	# closes so the next launch is a fresh shop. Display settings are kept.
+	content.add_child(HSeparator.new())
+	var reset := UiKit.button("Reset save - start a new shop", "", "danger")
+	reset.tooltip_text = "Deletes your shop and closes the game. Settings are kept. Tap twice."
+	reset.pressed.connect(func() -> void:
+		if reset.text == "Tap again to delete and close":
+			SaveManager.delete_save_and_quit()
+			return
+		reset.text = "Tap again to delete and close"
+		get_tree().create_timer(4.0).timeout.connect(func() -> void:
+			if is_instance_valid(reset):
+				reset.text = "Reset save - start a new shop"))
+	content.add_child(reset)
 
 
 func _on_open() -> void:

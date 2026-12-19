@@ -1619,6 +1619,7 @@ func credit_contract_shipment(contract: Contract, part: Part) -> void:
 			_pay(contract_early_bonus(contract))
 			_adjust_reputation(reputation_gain_for(contract))
 			_adjust_relationship(contract.customer_name, RELATIONSHIP_GAIN_ON_TIME_COMPLETE)
+			_maybe_offer_repeat_order(contract)
 			var gem_reward: int = ON_TIME_GEM_REWARD.get(contract.tier, 0)
 			if gem_reward > 0:
 				gems += gem_reward
@@ -1697,6 +1698,34 @@ func report_lost_defective_shipment(contract: Contract) -> void:
 	_adjust_reputation(-REPUTATION_LOSS_DEFECTIVE_SHIP)
 	if contract != null:
 		_adjust_relationship(contract.customer_name, -RELATIONSHIP_LOSS_DEFECTIVE_SHIP)
+
+
+## Recurring work (design doc Section 8: flagship clients are "often
+## recurring"): a customer the shop has a good relationship with re-orders
+## the same parts after an on-time finish, at a loyalty premium. Familiar
+## geometries make these the steady income of a mature shop.
+const REPEAT_ORDER_MIN_STARS: float = 3.0
+const REPEAT_ORDER_PAYOUT_BONUS: float = 1.1
+
+
+func _maybe_offer_repeat_order(done: Contract) -> void:
+	if contract_offers.size() >= MAX_CONTRACT_OFFERS:
+		return
+	if relationship_stars_for(done.customer_name) < REPEAT_ORDER_MIN_STARS:
+		return
+	var items: Array[Contract.LineItem] = []
+	for li: Contract.LineItem in done.line_items:
+		var copy := Contract.LineItem.new()
+		copy.geometry_name = li.geometry_name
+		copy.alloy_name = li.alloy_name
+		copy.quantity_required = li.quantity_required
+		items.append(copy)
+	var payout := roundi(done.payout * REPEAT_ORDER_PAYOUT_BONUS * company_payout_multiplier.get(done.customer_name, 1.0))
+	var offer := _make_contract(done.customer_name, done.tier, items,
+		game_minutes_to_seconds(CONTRACT_DEADLINE_GAME_MINUTES[done.tier]), payout, false)
+	offer.is_repeat = true
+	contract_offers.append(offer)
+	contract_offers_changed.emit()
 
 
 ## Reputation an on-time finish of this contract would add.

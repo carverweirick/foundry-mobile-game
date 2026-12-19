@@ -418,7 +418,7 @@ func _refresh_offer_detail() -> void:
 	_detail_title.text = "%s" % offer.customer_name
 	var risk := _offer_risk(offer)
 	UiKit.set_pill(_detail_risk, "%s risk" % risk[0], risk[1])
-	_detail_meta.text = "%s  |  Payout %dg  |  %s to complete  |  +%d Factory EXP  |  %s" % [
+	_detail_meta.text = ("Repeat order  |  " if offer.is_repeat else "") + "%s  |  Payout %dg  |  %s to complete  |  +%d Factory EXP  |  %s" % [
 		offer.tier_label, offer.payout, _format_time(offer.deadline_seconds),
 		GameData.contract_total_exp(offer), _trials_text(_trials_needed(offer))]
 	if offer.advance_per_part > 0:

@@ -40,6 +40,9 @@ class LineItem:
 
 
 static var _next_contract_id: int = 1
+## A loyal customer's repeat of a contract the shop finished on time
+## (GameData._maybe_offer_repeat_order()). Saved.
+var is_repeat: bool = false
 
 ## What a Part's contract_id points back to.
 var contract_id: int = 0
@@ -197,6 +200,7 @@ func to_dict() -> Dictionary:
 		"advance_per_part": advance_per_part,
 		"required_reputation": required_reputation,
 		"keep_running": keep_running,
+		"is_repeat": is_repeat,
 	}
 
 
@@ -214,6 +218,7 @@ static func from_dict(data: Dictionary) -> Contract:
 	c.advance_per_part = int(data.get("advance_per_part", 0))
 	c.required_reputation = int(data.get("required_reputation", 0))
 	c.keep_running = bool(data.get("keep_running", false))
+	c.is_repeat = bool(data.get("is_repeat", false))
 	c.line_items.clear()
 	for raw in data.get("line_items", []):
 		var li := LineItem.new()

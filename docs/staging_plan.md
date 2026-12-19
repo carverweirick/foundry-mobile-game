@@ -36,3 +36,4 @@ Prestige is deferred to the full incremental rework.
 - [x] M6 Audio: 8 synthesized effects + shop-floor ambience loop (tools/gen_sfx.py), volume in Settings
 - [x] M7 Shop Upgrades card (5 perks) + Reputation pace (grow bot 4h: rep 63-67 was 96, idle gold 3-5k was 9-10k)
 - [ ] M8 Remaining design doc features (recurring flagships, performance bonuses, tier flavor, settings, ...)
+  - [x] Repeat orders from loyal customers (3+ stars, 1.1x payout); Settings reset save

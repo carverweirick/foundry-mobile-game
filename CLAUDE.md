@@ -244,6 +244,10 @@ the Board jump 11 times without `MenuLayout` and 0 times with it.
   (floats), Engineers auto-assign to contracts, NC parts don't count as
   in flight, Reputation per on-time contract 5/7/9/11 by tier and 35% for
   work below the shop's tier.
+- **Repeat orders** (`GameData._maybe_offer_repeat_order()`): an on-time
+  finish for a customer at 3+ relationship stars re-offers the same line
+  items at 1.1x payout (`Contract.is_repeat`, saved; "Repeat order" in the
+  offer detail). Settings has a two-tap Reset save (deletes, quits).
 - `TouchScroll.watch()`/`MenuLayout.watch()` disconnect their
   `node_added` watcher when the watched root leaves the tree.
 
@@ -1669,8 +1673,8 @@ From the design doc, still pending:
 - **Materials system** - designed in design doc 28.10 (ordered virgin metal,
   resin, ceramic with delivery times; making them in-house as later
   progression), not built. Covers the old "alloy stock" item (Section 11).
-- **Recurring flagship contracts** - no contract repeats after shipping once
-  (Section 8's "often recurring" isn't modeled).
+- **Recurring flagship contracts** - on `staging`, loyal customers re-order
+  (repeat orders); `main` has none.
 - Reputation/relationship UI is limited to the Contracts/Offers tab's
   summary line and per-row column - no deeper browsing UI (Section 23's
   live-events/collectible-album retention layer also not built).
