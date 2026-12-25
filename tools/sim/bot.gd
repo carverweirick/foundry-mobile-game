@@ -17,6 +17,7 @@ var _step_count := 0
 var away_test := 0.0 # >0: after `minutes` of play, run an offline catch-up of this many seconds
 var dump := false
 var save_away := 0.0 # >0: save at the end, stamped this many seconds in the past
+var tut_broke := false # tutorial style: zero the gold at the hire step (fallback check)
 
 var metrics := {
 	"first_production_min": -1.0,
@@ -38,6 +39,7 @@ func setup(p_tree: SceneTree, p_main: Node, args: Dictionary) -> void:
 	away_test = float(args.get("away", "0"))
 	dump = args.get("dump", "0") == "1"
 	save_away = float(args.get("save_away", "0"))
+	tut_broke = args.get("tut_broke", "0") == "1"
 	seed(seed_value)
 
 
@@ -86,6 +88,7 @@ const TUTORIAL_STEPS_PER_FRAME := 8 # 2 simulated seconds
 const TUTORIAL_TIMEOUT_MIN := 45.0
 var _tut_acted := -1
 var _tut_card_checked := false
+var _tut_hire_frames := 0
 
 
 func _tutorial_frame() -> bool:
@@ -106,11 +109,17 @@ func _tutorial_frame() -> bool:
 			_tutorial_act(tutorial, id)
 		elif Tutorial.STEPS[index].get("modal", false):
 			_press_modal(tutorial) # the modal may appear a frame late
+		elif id == "hire" and _tut_acted == index:
+			_tutorial_hire_frame(tutorial)
 	var part := tutorial.safe_part()
 	if part != null and part.is_defective:
 		metrics["tutorial_safe_part_defective"] = true
 	if GameData.founder() != null:
 		metrics["founder_seen"] = true
+	if tut_broke and index < Tutorial.STEPS.size() and Tutorial.STEPS[index].id == "hire" and not metrics.has("tutorial_broke_applied"):
+		metrics["tutorial_broke_applied"] = true
+		GameData.currency = 0
+		GameData.currency_changed.emit(0)
 	if elapsed / 60.0 > TUTORIAL_TIMEOUT_MIN:
 		metrics["tutorial_error"] = "timed out at step %d" % index
 		tutorial.skip_tutorial()
@@ -166,20 +175,37 @@ func _tutorial_act(tutorial: Tutorial, id: String) -> void:
 			var contract: Contract = GameData.get_active_contracts()[0]
 			GameData.queue_print_orders(contract, 0, true, 2)
 		"hire":
-			# Through the UI, as a player would: open Team, press the Hire
-			# button the tutorial outlines.
+			# Through the UI, as a player would: open Team on another tab,
+			# then _tutorial_hire_frame() presses whatever the outline shows.
 			main.staff_overlay.toggle()
-			main.staff_overlay._refresh()
-			var button: Button = main.staff_overlay.reveal_starter_hire_button()
-			if button != null and not button.disabled:
+			_tut_hire_frames = 0
+
+
+## One frame of the hire step: checks the tutorial can't pin the player to
+## the Hire tab, then presses the button the outline sits on.
+func _tutorial_hire_frame(tutorial: Tutorial) -> void:
+	var team: StaffOverlay = main.staff_overlay
+	_tut_hire_frames += 1
+	if _tut_hire_frames == 3:
+		team.tabs.current_tab = StaffOverlay.TAB_ROSTER
+	elif _tut_hire_frames == 5:
+		metrics["tutorial_hire_tab_stays"] = team.tabs.current_tab == StaffOverlay.TAB_ROSTER
+		metrics["tutorial_hire_text_other_tab"] = tutorial._coach_label.text
+		team.tabs.current_tab = StaffOverlay.TAB_HIRE
+	elif _tut_hire_frames >= 8:
+		var rect := tutorial._target_rect()
+		metrics["tutorial_hire_text"] = tutorial._coach_label.text
+		if rect.size == Vector2.ZERO:
+			return
+		for node in team.hire_content.find_children("*", "Button", true, false):
+			var button := node as Button
+			if button.is_visible_in_tree() and button.get_global_rect() == rect and not button.disabled:
 				var engineers_before := GameData.technicians.filter(func(t): return t.is_engineer).size()
 				button.pressed.emit()
-				metrics["tutorial_hire_via_outline"] = true
+				metrics["tutorial_hire_via_outline"] = Progression.has_floor_crew()
 				metrics["tutorial_hire_was_engineer"] = GameData.technicians.filter(func(t): return t.is_engineer).size() > engineers_before
-			else:
-				metrics["tutorial_hire_via_outline"] = false
-				_hire(false)
-			main.staff_overlay.close()
+				team.close()
+				return
 
 
 func _press_modal(tutorial: Tutorial) -> void:

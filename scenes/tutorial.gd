@@ -25,7 +25,7 @@ const STEPS: Array[Dictionary] = [
 	{"id": "founder", "modal": true},
 	{"id": "watch", "text": "I'm carrying part #%d through the shop. While you wait, queue two more trials: three teach us a part."},
 	{"id": "retire", "modal": true},
-	{"id": "hire", "text": "Tap Team and hire the Technician I've outlined. Technicians carry parts; Engineers come later."},
+	{"id": "hire", "text": "Tap Team to hire your first Technician."},
 	{"id": "goals", "modal": true},
 ]
 
@@ -38,7 +38,7 @@ var _modal: ModalPanel = null
 var _step_started := -1
 var _pulse_time: float = 0.0
 var _trial_scroll_frames := 0
-var _hire_scroll_frames := 0
+var _team_was_open := false
 
 
 func _init() -> void:
@@ -125,12 +125,41 @@ func _process(delta: float) -> void:
 		if "%d" in text:
 			var part := safe_part()
 			text = text % (part.part_id if part != null else 0)
+		if step.id == "hire":
+			text = _hire_text()
 		_coach_label.text = text
 		_coach_card_button.visible = safe_part() != null and index >= _index_of("watch")
+		if step.id == "hire":
+			_watch_team_open()
 		if _is_done(step.id):
 			advance()
 	_pulse_time += delta
 	_highlight.queue_redraw()
+
+
+## Team > Hire during the "hire" step: on each open, show the Hire tab with
+## the starter Technician on top - once, so the player can then switch tabs
+## and scroll freely. Runs here, not in the outline's draw callback.
+func _watch_team_open() -> void:
+	var open: bool = main.staff_overlay.panel.visible
+	if open and not _team_was_open:
+		main.staff_overlay.tabs.current_tab = StaffOverlay.TAB_HIRE
+		# Rows are built by a deferred refresh after opening.
+		main.staff_overlay.reveal_starter_hire.call_deferred()
+	_team_was_open = open
+
+
+func _hire_text() -> String:
+	var team: StaffOverlay = main.staff_overlay
+	if not team.panel.visible:
+		return STEPS[_index_of("hire")].text
+	if team.tabs.current_tab != StaffOverlay.TAB_HIRE:
+		return "Your first Technician is on the Hire tab."
+	if team.starter_hire_row() == null:
+		if team.refresh_applicants_button() != null and not team.refresh_applicants_button().disabled:
+			return "No Technician you can afford in this group. Refresh applicants, or wait for new ones."
+		return "No Technician you can afford yet. Earn gold from your contract, or wait for new applicants below."
+	return "Hire the outlined Technician. Technicians carry parts between stations; Engineers don't."
 
 
 func advance() -> void:
@@ -277,14 +306,14 @@ func _target_rect() -> Rect2:
 				return Rect2()
 			return _button_rect(main.board_overlay.rail_button)
 		"hire":
-			if main.staff_overlay.panel.visible:
-				if _hire_scroll_frames == 0 and main.staff_overlay.tabs.current_tab != StaffOverlay.TAB_HIRE:
-					main.staff_overlay.tabs.current_tab = StaffOverlay.TAB_HIRE
-				# Bring the right card to the top at first; after that the player may scroll freely.
-				var hire: Button = main.staff_overlay.reveal_starter_hire_button(_hire_scroll_frames < 20)
-				if hire != null and hire.is_visible_in_tree():
-					_hire_scroll_frames += 1
-				return _button_rect(hire)
+			var team: StaffOverlay = main.staff_overlay
+			if team.panel.visible:
+				if team.tabs.current_tab != StaffOverlay.TAB_HIRE:
+					return Rect2()
+				if team.starter_hire_row() == null:
+					var refresh := team.refresh_applicants_button()
+					return _button_rect(refresh) if refresh != null and not refresh.disabled else Rect2()
+				return team.starter_hire_rect()
 			return _button_rect(main.staff_overlay.rail_button)
 	return Rect2()
 

@@ -273,30 +273,57 @@ func _update_applicant_row(row: ApplicantRow) -> void:
 		row.hire_button.tooltip_text = UiText.tip("%s. %s" % [GameData.purchase_gain_text(gain), wage_note])
 
 
-## The tutorial's "hire" step: the applicant a new owner should hire first
-## (the cheapest affordable floor Technician - Engineers don't carry parts),
-## moved to the top of the Hire tab and scrolled into view. Returns its Hire
-## button, or null when the Hire tab isn't showing or nobody fits.
-func reveal_starter_hire_button(scroll_to: bool = true) -> Button:
+## The tutorial's "hire" step: the applicant a new owner should hire first -
+## the cheapest floor Technician payable in gold alone (Engineers don't carry
+## parts, and a first hire shouldn't spend gems). Read-only; null when the
+## Hire tab isn't showing or nobody fits.
+func starter_hire_row() -> ApplicantRow:
 	if not panel.visible or tabs.current_tab != TAB_HIRE:
 		return null
 	var best: ApplicantRow = null
 	for row: ApplicantRow in _applicant_rows.values():
-		if row.applicant.is_engineer or not GameData.can_afford_with_gems(row.applicant.hire_cost):
+		if row.applicant.is_engineer or not GameData.can_afford(row.applicant.hire_cost):
 			continue
 		if best == null or row.applicant.hire_cost < best.applicant.hire_cost:
 			best = row
-	if best == null:
-		return null
-	if scroll_to:
-		if best.box.get_index() != 0:
-			_hire_list.move_child(best.box, 0)
-		var scroll := _hire_list.get_parent()
-		while scroll != null and not scroll is ScrollContainer:
-			scroll = scroll.get_parent()
-		if scroll != null:
-			(scroll as ScrollContainer).ensure_control_visible(best.box)
-	return best.hire_button
+	return best
+
+
+## Moves the starter Technician's card to the top of the Hire list and scrolls
+## it into view. Called once per Team open during the tutorial, before the
+## player has touched the list (the card stays on top afterwards; no row
+## changes height, so MenuLayout's rules still hold).
+func reveal_starter_hire() -> void:
+	var row := starter_hire_row()
+	if row == null:
+		return
+	if row.box.get_index() != 0:
+		_hire_list.move_child(row.box, 0)
+	_hire_scroll().scroll_vertical = 0
+
+
+## The starter Technician's Hire button clipped to the visible part of the
+## list, or an empty Rect2 when it's scrolled out of view (so the tutorial's
+## outline never draws over the tabs or the coach bar).
+func starter_hire_rect() -> Rect2:
+	var row := starter_hire_row()
+	if row == null or not row.hire_button.is_visible_in_tree():
+		return Rect2()
+	var rect := row.hire_button.get_global_rect()
+	var view := _hire_scroll().get_global_rect()
+	return rect if view.encloses(rect) else Rect2()
+
+
+## Refresh applicants, when the tutorial needs to point at it.
+func refresh_applicants_button() -> Button:
+	return _refresh_button
+
+
+func _hire_scroll() -> ScrollContainer:
+	var node := _hire_list.get_parent()
+	while node != null and not node is ScrollContainer:
+		node = node.get_parent()
+	return node as ScrollContainer
 
 
 func _on_hire_applicant_pressed(row: ApplicantRow) -> void:
