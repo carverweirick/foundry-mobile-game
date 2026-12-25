@@ -20,7 +20,7 @@ class_name Hud
 ## everything since it's opened from a floor tap rather than the rail (the
 ## rail hides while it's open, see _process()).
 ##
-## Bottom-left: the Attention ("!") button (design doc 27.6). Shows how many
+## Bottom-left: the Attention ("To do") button (design doc 27.6). Shows how many
 ## things need the player (Attention.collect()); each tap emits
 ## attention_requested with the next one, and main.gd pans the camera there
 ## or opens the relevant menu. A short toast beside it says what it is.
@@ -119,7 +119,6 @@ var _detected_camera_side: ThemeManager.CutoutSide = ThemeManager.CutoutSide.BOT
 var _pending_camera_side: ThemeManager.CutoutSide = ThemeManager.CutoutSide.BOTH
 var _camera_poll_elapsed: float = 0.0
 var _attention_button: Button
-var _attention_count_label: Label
 var _attention_toast: Label
 var _attention_toast_tween: Tween
 var _attention_items: Array[Dictionary] = []
@@ -285,7 +284,6 @@ func _build_attention() -> void:
 	_attention_button.tooltip_text = UiText.tip("Jump to the next thing that needs you")
 	_attention_button.focus_mode = Control.FOCUS_NONE
 	_attention_button.size = ATTENTION_SIZE
-	_attention_count_label = _attention_button.get_child(0).get_child(1)
 	_attention_button.pressed.connect(_on_attention_pressed)
 	add_child(_attention_button)
 	_attention_badge = _make_count_badge(_attention_button)
@@ -339,10 +337,12 @@ func _make_count_badge(tile: Button) -> PanelContainer:
 func _set_badge(badge: PanelContainer, tile: Button, count: int) -> void:
 	var label: Label = badge.get_child(0)
 	badge.visible = count > 0 and tile.visible
-	if count > 0 and label.text != str(count):
-		label.text = str(count)
+	var shown := str(count) if count < 10 else "9+"
+	if count > 0 and label.text != shown:
+		label.text = shown
 		badge.reset_size()
-		badge.position = Vector2(tile.size.x - badge.size.x - 1.0, -4.0).round() # inside the tile: tiles sit close together
+		# Inside the tile (tiles sit close together), raised clear of the icon.
+		badge.position = Vector2(tile.size.x - badge.size.x - 1.0, -7.0).round()
 
 
 ## Called by main.gd once the Goals overlay exists.

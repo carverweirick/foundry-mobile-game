@@ -90,3 +90,31 @@ countdown; live contract countdowns over an hour now tick per minute.
 contracts 7 vs 8 - inside noise. Note: the bot isn't deterministic per seed
 (the same seed gave 630-2304 gold on staging across runs), so compare
 medians of 12+ seeds, not single seeds.
+
+## 3. Round 3 (2026-12-25): the review's follow-ups
+
+- **Attention tile** said a bare "0"/"1" beside Goals. Options: hide it at 0;
+  "1 to do" (too wide for 38px past 9); word plus badge. Picked the word "To do"
+  (29px at 16) with the same gold count badge as Goals (shared helper, "9+"
+  past nine, raised clear of the icon). Ellis's closing line now names it.
+- **"back 11m"** meant nothing without a tooltip. Team > Hire's right column
+  now reads "+11 parts/h" over "pays back 11m" (Engineers: "faster learning"
+  over "moves no parts"); widest is 61.6px of 68. Always two lines (the no-gain
+  case pads its second line) so rows never change height. Factory > Stations
+  keeps the one-line "+11/h, back 11m" beside its tier button.
+- **Applicant timer** uses Contracts' "2h 00m" from an hour up.
+
+Review (separate agent): fits measured in both fonts, no wrap risk; applied
+its copy fix for Ellis's line, the badge position/cap, the padded no-gain
+line, and removed the dead count label. Bot: tutorial seeds 1-6 median 8.9
+sim-min, 6/6 hire via the outline; grow 60 min seeds 1-4 clean (the usual
+bounce warnings only).
+
+## Before merging with the PC's work (~Jan 4)
+
+The PC's unmerged leads (`~/fs-ux`, `~/fs-systems`, `~/fs-art`) overlap this
+branch in: `scenes/tutorial.gd` (hire step), `scenes/contracts_overlay.gd`
+(risk pill - the UX lead had its own "New part" pill), `scenes/hud.gd`
+(banners), `assets/sprites/technician_L1.png` (the art lead's new set
+replaces it). Merge the PC branches into staging first, then rebase or merge
+this branch and keep whichever version of each overlap reviews better.

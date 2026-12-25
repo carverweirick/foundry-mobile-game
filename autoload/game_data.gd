@@ -2411,7 +2411,7 @@ func purchase_gain_short(gain: Dictionary) -> String:
 ## doesn't change when the gain does.
 func purchase_gain_two_line(gain: Dictionary) -> String:
 	if gain.payback_minutes < 0.0:
-		return "no gain yet\n"
+		return "no gain yet\n " # the space keeps the second line, so the row height holds
 	var rate: String = ("%.1f" % gain.parts_per_hour) if snappedf(gain.parts_per_hour, 0.1) < 10.0 else ("%d" % roundi(gain.parts_per_hour))
 	var minutes := maxi(roundi(gain.payback_minutes), 1)
 	var back: String = ("%dm" % minutes) if minutes < 100 else ("%dh" % roundi(minutes / 60.0))

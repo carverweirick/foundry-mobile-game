@@ -239,7 +239,7 @@ func _enter(id: String) -> void:
 			], "Thanks, Ellis", Callable(), true)
 		"goals":
 			_show_dialogue("Over to you", [
-				"Goals, beside To do in the corner, lists what to aim for next and pays out when you get there. To do jumps to whatever needs you.",
+				"The To do tile in the corner jumps to whatever needs you. Goals, next to it, lists what to aim for next and pays out when you get there.",
 				"When you leave, the shop keeps working for a while, and a night shift keeps earning after that. Good luck.",
 			], "Start")
 

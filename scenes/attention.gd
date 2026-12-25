@@ -1,7 +1,7 @@
 class_name Attention
 
 ## Everything on the shop floor that needs the player right now, most urgent
-## first - the list behind the Hud's Attention ("!") button (design doc
+## first - the list behind the Hud's Attention ("To do") button (design doc
 ## 27.6: "each tap pans to the next station that needs input - this was the
 ## Dashboard's real job"). Per-station needs come from
 ## Station.attention_need(); the two shop-wide ones (parts stuck in Awaiting
