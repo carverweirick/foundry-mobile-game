@@ -63,8 +63,11 @@ func _on_finished(away: float, simulated: float, summary: Dictionary) -> void:
 		body.add_child(UiKit.section("Night shift", "badge_running"))
 		text(summary.night_shift_blocker, UiKit.FONT_SMALL, "warn")
 	if float(summary.get("unpaid_seconds", 0.0)) > 60.0:
-		text("Your night shift covers %s - the last %s went unworked. Longer shifts: Factory > Growth." % [
-			format_duration(summary.window_seconds), format_duration(summary.unpaid_seconds)], UiKit.FONT_SMALL, "text_dim")
+		# One number for the whole covered stretch (floor + night shift add up
+		# to it); "night shift covers 2h" beside a "Night shift - 1h" header
+		# read as two times that disagreed.
+		text("The shop works your first %s away; the last %s went unworked. More hours: Factory > Growth." % [
+			format_duration(maxf(summary.window_seconds, simulated)), format_duration(summary.unpaid_seconds)], UiKit.FONT_SMALL, "text_dim")
 
 	var nudges: Array[String] = []
 	if summary.get("defects_now", 0) > 0:

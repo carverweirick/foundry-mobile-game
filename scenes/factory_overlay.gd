@@ -144,7 +144,7 @@ func _build_stats_header() -> void:
 func _refresh_stats() -> void:
 	stats_list.move_child(_stats_header, 0)
 	_crew_note.visible = GameData.crew_is_bottleneck()
-	_crew_note.text = "Your crew sets the pace (~%d parts/h) - hiring a Technician adds the most right now." % roundi(GameData.crew_parts_per_hour())
+	_crew_note.text = "Your crew sets the pace (about %d parts/h) - hiring a Technician adds the most right now." % roundi(GameData.crew_parts_per_hour())
 	var bottleneck_id := _bottleneck_station_id()
 	var room_counts: Dictionary = {}
 	for id in GameData.all_real_station_ids():

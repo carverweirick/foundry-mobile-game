@@ -99,6 +99,8 @@ var bottom_reserve: float = 0.0
 var coach_rect: Rect2 = Rect2()
 var _goals_button: Button
 var _goals_count_label: Label
+var _goals_badge: PanelContainer
+var _goals_badge_label: Label
 var _goals_overlay: OverlayBase = null
 var _banner: PanelContainer
 var _banner_label: Label
@@ -216,12 +218,15 @@ func _process(delta: float) -> void:
 			_banner.visible = false
 	elif not _banner.visible and not _banner_queue.is_empty():
 		_next_banner()
+	# The tile always says "Goals"; rewards waiting to be claimed show as a
+	# gold count badge on its corner (a bare "2" in place of the word read
+	# as a mystery number).
 	var claimable := Progression.claimable_goal_count()
-	_goals_count_label.text = str(claimable) if claimable > 0 else "Goals"
+	_goals_badge.visible = claimable > 0 and _goals_button.visible
 	if claimable > 0:
-		_goals_count_label.add_theme_color_override("font_color", UiKit.c("gold"))
-	else:
-		_goals_count_label.remove_theme_color_override("font_color")
+		_goals_badge_label.text = str(claimable)
+		_goals_badge.reset_size()
+		_goals_badge.position = Vector2(_goals_button.size.x - _goals_badge.size.x + 3.0, -4.0).round()
 
 
 func _on_currency_changed(new_amount: int) -> void:
@@ -297,6 +302,22 @@ func _build_goals_tile() -> void:
 	if not _goals_count_label is Label:
 		_goals_count_label = Label.new()
 	add_child(_goals_button)
+	_goals_badge = PanelContainer.new()
+	_goals_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var badge_style := StyleBoxFlat.new()
+	badge_style.bg_color = UiKit.c("gold")
+	badge_style.set_corner_radius_all(2)
+	badge_style.content_margin_left = 3.0
+	badge_style.content_margin_right = 3.0
+	badge_style.content_margin_top = 0.0
+	badge_style.content_margin_bottom = 0.0
+	_goals_badge.add_theme_stylebox_override("panel", badge_style)
+	_goals_badge_label = UiKit.label("", UiKit.FONT_SMALL)
+	_goals_badge_label.add_theme_color_override("font_color", Color(0.08, 0.07, 0.05))
+	_goals_badge_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_goals_badge.add_child(_goals_badge_label)
+	_goals_badge.visible = false
+	_goals_button.add_child(_goals_badge)
 
 
 ## Called by main.gd once the Goals overlay exists.
@@ -366,18 +387,64 @@ func _layout_banner() -> void:
 func _on_banner_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var open_id := _banner_open_id
+		var unlock_ids: Array = _banner_current.get("unlocks", [])
 		if _banner_tween != null:
 			_banner_tween.kill()
 		_next_banner()
-		if open_id != "":
+		if not unlock_ids.is_empty():
+			_show_unlocks_sheet(unlock_ids)
+		elif open_id != "":
 			banner_tapped.emit(open_id)
 
 
+## Unlocks that land within UNLOCK_MERGE_SECONDS of each other share one
+## banner (review-1 #6: five arrived at once around 46 minutes and queued five
+## banners back to back). One unlock reads as before; several list their
+## names, and a tap opens a short sheet with what each one does.
+const UNLOCK_MERGE_SECONDS: float = 1.0
+var _pending_unlocks: Array[String] = []
+
+
 func _on_feature_unlocked(feature_id: String) -> void:
-	var info := Progression.unlock_info(feature_id)
-	if info.is_empty():
+	if Progression.unlock_info(feature_id).is_empty():
 		return
-	show_banner("Unlocked: %s - %s" % [info.name, info.text], "st_info", info.get("open", ""))
+	_pending_unlocks.append(feature_id)
+	if _pending_unlocks.size() == 1:
+		get_tree().create_timer(UNLOCK_MERGE_SECONDS).timeout.connect(_flush_unlocks)
+
+
+func _flush_unlocks() -> void:
+	var ids := _pending_unlocks.duplicate()
+	_pending_unlocks.clear()
+	if ids.is_empty():
+		return
+	if ids.size() == 1:
+		var info := Progression.unlock_info(ids[0])
+		show_banner("Unlocked: %s - %s" % [info.name, info.text], "st_info", info.get("open", ""))
+		return
+	var names: Array[String] = []
+	for id: String in ids:
+		names.append(Progression.unlock_info(id).name)
+	var list := ", ".join(names.slice(0, names.size() - 1)) + " and " + names[-1]
+	_banner_queue.append({"text": "Unlocked: %s. Tap to see what's new." % list, "icon": "st_info", "open": "", "unlocks": ids})
+	if not _banner.visible and not _any_menu_open():
+		_next_banner()
+
+
+## The sheet behind a merged unlock banner: each new feature and what it does.
+func _show_unlocks_sheet(ids: Array) -> void:
+	var sheet := ModalPanel.new("gold")
+	get_parent().add_child(sheet)
+	sheet.title("New in your shop", "st_info")
+	for id: String in ids:
+		var info := Progression.unlock_info(id)
+		sheet.text(info.name, UiKit.FONT_BODY, "gold")
+		var line := sheet.text(info.text, UiKit.FONT_SMALL, "text_dim")
+		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var ok := UiKit.button("Got it", "", "primary")
+	ok.pressed.connect(sheet.close)
+	sheet.buttons().add_child(ok)
+	sheet.relayout()
 
 
 func _on_goal_completed(goal: Dictionary) -> void:

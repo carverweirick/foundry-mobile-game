@@ -1271,7 +1271,7 @@ func trial_familiarity_gain(contract: Contract) -> int:
 ## Roughly how many more retired trials until production unlocks for this
 ## geometry, counting only the shop stars trials add - the crew learns too
 ## while it runs them, so this is the cautious figure. 0 when it's already
-## unlocked. Shown as "~N trials to production" on offers and contracts.
+## unlocked. Shown as "About N trials to production" on offers and contracts.
 func trials_to_production(geometry_name: String, contract: Contract = null) -> int:
 	if can_run_production(geometry_name):
 		return 0
@@ -2387,18 +2387,23 @@ func purchase_gain(change: Dictionary, price: int) -> Dictionary:
 	return {"parts_per_hour": maxf(gain, 0.0), "payback_minutes": payback}
 
 
-## "+3.2 parts/h - pays back in ~25 min", or why there's no gain.
+## "+3.2 parts/h - pays back in about 25 min", or why there's no gain.
+## (No "~": the HD font draws it as a small raised mark that reads as "N".)
 func purchase_gain_text(gain: Dictionary) -> String:
 	if gain.payback_minutes < 0.0:
 		return "No gain yet - your %s sets the pace" % ("crew" if crew_is_bottleneck() else "slowest station")
-	return "+%.1f parts/h - pays back in ~%d min" % [gain.parts_per_hour, maxi(roundi(gain.payback_minutes), 1)]
+	return "+%.1f parts/h - pays back in about %d min" % [gain.parts_per_hour, maxi(roundi(gain.payback_minutes), 1)]
 
 
-## The short form for tight spots: "+3.2/h ~25m", or "no gain yet".
+## The short form for tight spots (~66px at the small size): "+3.2/h, back 25m",
+## "+12/h, back 3h", or "no gain yet".
 func purchase_gain_short(gain: Dictionary) -> String:
 	if gain.payback_minutes < 0.0:
 		return "no gain yet"
-	return "+%.1f/h ~%dm" % [gain.parts_per_hour, maxi(roundi(gain.payback_minutes), 1)]
+	var rate: String = ("%.1f" % gain.parts_per_hour) if gain.parts_per_hour < 10.0 else ("%d" % roundi(gain.parts_per_hour))
+	var minutes := maxi(roundi(gain.payback_minutes), 1)
+	var back: String = ("%dm" % minutes) if minutes < 100 else ("%dh" % roundi(minutes / 60.0))
+	return "+%s/h, back %s" % [rate, back]
 
 
 # --- Nonconformance shelf and Engineers (design doc Section 28) ------------

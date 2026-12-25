@@ -102,8 +102,11 @@ func _refresh() -> void:
 # Shared helpers
 # ---------------------------------------------------------------------------
 
+## "2h 00m" from an hour up ("120:00" read as a clock time), "45:30" below.
 func _format_time(seconds: float) -> String:
 	var total := int(seconds)
+	if total >= 3600:
+		return "%dh %02dm" % [total / 3600, (total % 3600) / 60]
 	return "%d:%02d" % [total / 60, total % 60]
 
 
@@ -131,11 +134,20 @@ func _offer_familiarity_percent(offer: Contract) -> float:
 
 
 ## Risk comes from the WEAKEST line item, so one hard part can't hide behind
-## easy ones on the same order.
+## easy ones on the same order. A part the shop has never made reads "New"
+## (neutral), not red "High": every first offer is new, and the coach calls
+## new work the right start (review-1 #2). Derived from the shop's own
+## stars only - no timers or cached state - so it can't flip back on a
+## later refresh.
 func _offer_risk(offer: Contract) -> Array:
 	var weakest := 100.0
+	var all_new := not offer.line_items.is_empty()
 	for li in offer.line_items:
 		weakest = minf(weakest, GameData.geometry_familiarity_percent(li.geometry_name))
+		if GameData.shop_familiarity_stars(li.geometry_name) > 0.0:
+			all_new = false
+	if all_new:
+		return ["New", "info"]
 	if weakest >= GameData.PRODUCTION_FAMILIARITY_PERCENT:
 		return ["Low", "good"]
 	if weakest >= GameData.PRODUCTION_FAMILIARITY_PERCENT * 0.5:
@@ -158,7 +170,7 @@ func _trials_needed(contract: Contract) -> int:
 func _trials_text(trials: int) -> String:
 	if trials <= 0:
 		return "Ready for production"
-	return "~%d trial%s to production" % [trials, "" if trials == 1 else "s"]
+	return "About %d trial%s to production" % [trials, "" if trials == 1 else "s"]
 
 
 func _offer_icon(offer: Contract) -> String:
@@ -417,7 +429,7 @@ func _refresh_offer_detail() -> void:
 		return
 	_detail_title.text = "%s" % offer.customer_name
 	var risk := _offer_risk(offer)
-	UiKit.set_pill(_detail_risk, "%s risk" % risk[0], risk[1])
+	UiKit.set_pill(_detail_risk, "New part" if risk[0] == "New" else "%s risk" % risk[0], risk[1])
 	_detail_meta.text = ("Repeat order  |  " if offer.is_repeat else "") + "%s  |  Payout %dg  |  %s to complete  |  +%d Factory EXP  |  %s" % [
 		offer.tier_label, offer.payout, _format_time(offer.deadline_seconds),
 		GameData.contract_total_exp(offer), _trials_text(_trials_needed(offer))]
