@@ -25,7 +25,7 @@ const STEPS: Array[Dictionary] = [
 	{"id": "founder", "modal": true},
 	{"id": "watch", "text": "I'm carrying part #%d through the shop. While you wait, queue two more trials: three teach us a part."},
 	{"id": "retire", "modal": true},
-	{"id": "hire", "text": "Tap Team and hire your first technician."},
+	{"id": "hire", "text": "Tap Team and hire the Technician I've outlined. Technicians carry parts; Engineers come later."},
 	{"id": "goals", "modal": true},
 ]
 
@@ -38,6 +38,7 @@ var _modal: ModalPanel = null
 var _step_started := -1
 var _pulse_time: float = 0.0
 var _trial_scroll_frames := 0
+var _hire_scroll_frames := 0
 
 
 func _init() -> void:
@@ -277,7 +278,13 @@ func _target_rect() -> Rect2:
 			return _button_rect(main.board_overlay.rail_button)
 		"hire":
 			if main.staff_overlay.panel.visible:
-				return Rect2()
+				if _hire_scroll_frames == 0 and main.staff_overlay.tabs.current_tab != StaffOverlay.TAB_HIRE:
+					main.staff_overlay.tabs.current_tab = StaffOverlay.TAB_HIRE
+				# Bring the right card to the top at first; after that the player may scroll freely.
+				var hire: Button = main.staff_overlay.reveal_starter_hire_button(_hire_scroll_frames < 20)
+				if hire != null and hire.is_visible_in_tree():
+					_hire_scroll_frames += 1
+				return _button_rect(hire)
 			return _button_rect(main.staff_overlay.rail_button)
 	return Rect2()
 

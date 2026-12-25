@@ -273,6 +273,32 @@ func _update_applicant_row(row: ApplicantRow) -> void:
 		row.hire_button.tooltip_text = UiText.tip("%s. %s" % [GameData.purchase_gain_text(gain), wage_note])
 
 
+## The tutorial's "hire" step: the applicant a new owner should hire first
+## (the cheapest affordable floor Technician - Engineers don't carry parts),
+## moved to the top of the Hire tab and scrolled into view. Returns its Hire
+## button, or null when the Hire tab isn't showing or nobody fits.
+func reveal_starter_hire_button(scroll_to: bool = true) -> Button:
+	if not panel.visible or tabs.current_tab != TAB_HIRE:
+		return null
+	var best: ApplicantRow = null
+	for row: ApplicantRow in _applicant_rows.values():
+		if row.applicant.is_engineer or not GameData.can_afford_with_gems(row.applicant.hire_cost):
+			continue
+		if best == null or row.applicant.hire_cost < best.applicant.hire_cost:
+			best = row
+	if best == null:
+		return null
+	if scroll_to:
+		if best.box.get_index() != 0:
+			_hire_list.move_child(best.box, 0)
+		var scroll := _hire_list.get_parent()
+		while scroll != null and not scroll is ScrollContainer:
+			scroll = scroll.get_parent()
+		if scroll != null:
+			(scroll as ScrollContainer).ensure_control_visible(best.box)
+	return best.hire_button
+
+
 func _on_hire_applicant_pressed(row: ApplicantRow) -> void:
 	GameData.hire_applicant(row.applicant)
 	_refresh.call_deferred()

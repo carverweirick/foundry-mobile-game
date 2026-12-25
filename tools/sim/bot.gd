@@ -166,7 +166,20 @@ func _tutorial_act(tutorial: Tutorial, id: String) -> void:
 			var contract: Contract = GameData.get_active_contracts()[0]
 			GameData.queue_print_orders(contract, 0, true, 2)
 		"hire":
-			_hire(false)
+			# Through the UI, as a player would: open Team, press the Hire
+			# button the tutorial outlines.
+			main.staff_overlay.toggle()
+			main.staff_overlay._refresh()
+			var button: Button = main.staff_overlay.reveal_starter_hire_button()
+			if button != null and not button.disabled:
+				var engineers_before := GameData.technicians.filter(func(t): return t.is_engineer).size()
+				button.pressed.emit()
+				metrics["tutorial_hire_via_outline"] = true
+				metrics["tutorial_hire_was_engineer"] = GameData.technicians.filter(func(t): return t.is_engineer).size() > engineers_before
+			else:
+				metrics["tutorial_hire_via_outline"] = false
+				_hire(false)
+			main.staff_overlay.close()
 
 
 func _press_modal(tutorial: Tutorial) -> void:
