@@ -79,7 +79,8 @@ func _on_finished(away: float, simulated: float, summary: Dictionary) -> void:
 
 	var row := buttons()
 	var gold := int(pending.get("gold", 0))
-	var collect := UiKit.button("Collect +%dg" % gold if gold > 0 else "Back to the shop", "gold" if gold > 0 else "", "primary")
+	# Floor sales are already in your gold; only the night shift waits here.
+	var collect := UiKit.button("Collect night shift +%dg" % gold if gold > 0 else "Back to the shop", "gold" if gold > 0 else "", "primary")
 	collect.pressed.connect(_on_collect)
 	row.add_child(collect)
 	relayout()

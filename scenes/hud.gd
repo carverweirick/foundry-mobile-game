@@ -210,7 +210,7 @@ func _process(delta: float) -> void:
 	if not _attention_button.visible:
 		_attention_toast.visible = false
 	_goals_button.visible = _attention_button.visible
-	if _any_menu_open():
+	if _any_menu_open() or _modal_open():
 		if _banner.visible:
 			_banner_queue.push_front(_banner_current)
 			if _banner_tween != null:
@@ -223,7 +223,7 @@ func _process(delta: float) -> void:
 	# as a mystery number).
 	var claimable := Progression.claimable_goal_count()
 	_goals_badge.visible = claimable > 0 and _goals_button.visible
-	if claimable > 0:
+	if claimable > 0 and _goals_badge_label.text != str(claimable):
 		_goals_badge_label.text = str(claimable)
 		_goals_badge.reset_size()
 		_goals_badge.position = Vector2(_goals_button.size.x - _goals_badge.size.x + 3.0, -4.0).round()
@@ -269,6 +269,15 @@ func _any_menu_open() -> bool:
 		return true
 	for overlay in _slot_overlays:
 		if overlay.panel.visible:
+			return true
+	return false
+
+
+## A ModalPanel (the recap, the unlock sheet, Ellis's dialogues) is up: banners
+## wait rather than time out behind its backdrop.
+func _modal_open() -> bool:
+	for child in get_parent().get_children():
+		if child is ModalPanel and child.visible and not child.is_queued_for_deletion():
 			return true
 	return false
 
@@ -351,7 +360,7 @@ func _build_banner() -> void:
 ## Queues a top-of-screen banner; tapping it opens `open_id`'s menu.
 func show_banner(text: String, icon_name: String = "st_check", open_id: String = "") -> void:
 	_banner_queue.append({"text": text, "icon": icon_name, "open": open_id})
-	if not _banner.visible and not _any_menu_open():
+	if not _banner.visible and not _any_menu_open() and not _modal_open():
 		_next_banner()
 
 
@@ -390,10 +399,14 @@ func _on_banner_input(event: InputEvent) -> void:
 		var unlock_ids: Array = _banner_current.get("unlocks", [])
 		if _banner_tween != null:
 			_banner_tween.kill()
-		_next_banner()
 		if not unlock_ids.is_empty():
+			# Sheet first, so the next banner waits for it instead of
+			# timing out behind its backdrop.
+			_banner.visible = false
 			_show_unlocks_sheet(unlock_ids)
-		elif open_id != "":
+			return
+		_next_banner()
+		if open_id != "":
 			banner_tapped.emit(open_id)
 
 
@@ -425,9 +438,13 @@ func _flush_unlocks() -> void:
 	var names: Array[String] = []
 	for id: String in ids:
 		names.append(Progression.unlock_info(id).name)
-	var list := ", ".join(names.slice(0, names.size() - 1)) + " and " + names[-1]
+	var list: String
+	if names.size() <= 3:
+		list = ", ".join(names.slice(0, names.size() - 1)) + " and " + names[-1]
+	else:
+		list = "%s, %s and %d more" % [names[0], names[1], names.size() - 2]
 	_banner_queue.append({"text": "Unlocked: %s. Tap to see what's new." % list, "icon": "st_info", "open": "", "unlocks": ids})
-	if not _banner.visible and not _any_menu_open():
+	if not _banner.visible and not _any_menu_open() and not _modal_open():
 		_next_banner()
 
 
@@ -438,7 +455,19 @@ func _show_unlocks_sheet(ids: Array) -> void:
 	sheet.title("New in your shop", "st_info")
 	for id: String in ids:
 		var info := Progression.unlock_info(id)
-		sheet.text(info.name, UiKit.FONT_BODY, "gold")
+		var head := HBoxContainer.new()
+		head.add_theme_constant_override("separation", 6)
+		sheet.body.add_child(head)
+		var name_label := UiKit.label(info.name, UiKit.FONT_BODY, "gold")
+		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		head.add_child(name_label)
+		var open_id: String = info.get("open", "")
+		if open_id != "":
+			var go := UiKit.button("Open", "", "neutral")
+			go.pressed.connect(func() -> void:
+				sheet.close()
+				banner_tapped.emit(open_id))
+			head.add_child(go)
 		var line := sheet.text(info.text, UiKit.FONT_SMALL, "text_dim")
 		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var ok := UiKit.button("Got it", "", "primary")

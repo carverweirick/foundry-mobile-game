@@ -2400,7 +2400,7 @@ func purchase_gain_text(gain: Dictionary) -> String:
 func purchase_gain_short(gain: Dictionary) -> String:
 	if gain.payback_minutes < 0.0:
 		return "no gain yet"
-	var rate: String = ("%.1f" % gain.parts_per_hour) if gain.parts_per_hour < 10.0 else ("%d" % roundi(gain.parts_per_hour))
+	var rate: String = ("%.1f" % gain.parts_per_hour) if snappedf(gain.parts_per_hour, 0.1) < 10.0 else ("%d" % roundi(gain.parts_per_hour))
 	var minutes := maxi(roundi(gain.payback_minutes), 1)
 	var back: String = ("%dm" % minutes) if minutes < 100 else ("%dh" % roundi(minutes / 60.0))
 	return "+%s/h, back %s" % [rate, back]

@@ -60,3 +60,33 @@ seeds 1-6: 6/6 hired a Technician through the outline, 0/6 an Engineer,
 6/6 stayed on Roster when switched; tutorial done at a median 8.9 sim-min
 (8.7 before; the extra ~0.2 is the bot's slower UI path, a few frames of 2
 sim-seconds). `tut_broke=1` seeds 1-2: fallback line shown, tab not pinned.
+
+## 2. Round 2 (2026-12-25): six small fixes, one review pass
+
+| Fix | Options weighed | Picked |
+|---|---|---|
+| Workers stood in white squares (`technician_L1.png` had no alpha) | redraw the sprite; mask it in a shader; clear the flat background | Clear it: `tools/clear_sprite_background.py` flood-fills near-white from the border (threshold 170; eyes and highlights inside the outline stay). Size and anchor unchanged. The art lead's new set (on the PC) will replace it anyway. |
+| "~" drawn like a raised "N" in the HD font (review-1 #3) | patch the font's tilde; swap to "≈" (not in VT323); words | Words: "About 3 trials", "about 25 min", short gain "+11/h, back 11m" (<= 66px at size 12, under the 68px column). |
+| Five unlock banners in a row around 46 min (review-1 #6, UX half) | space them out over time; one combined banner; a stacked list | One banner for unlocks within 1s ("A, B and 3 more"), tap opens a sheet with each one, its line and an Open button. Spacing the unlocks themselves stays with Systems. |
+| Goals tile showed a bare "2" | "2 ready" (doesn't fit 38px); keep the word plus a badge | Word stays, gold count badge on the corner. |
+| Recap: "night shift covers 2h" beside "Night shift - 1h" | drop the line; restate both; one total | One total: "The shop works your first 2h away; the last 1h went unworked." Collect button now says "Collect night shift +Ng" (floor sales are already added). |
+| Never-made parts showed red "High" (review-1 #2) | seed familiarity (Systems); a "New part" pill | Grey "New" pill (detail: "New part") computed from current familiarity only, so nothing can flip it back. Offer times from an hour up read "2h 00m" not "120:00". |
+
+**Review fixes applied:** banners now wait while any ModalPanel (recap,
+unlock sheet, Ellis) is up instead of timing out behind it; tapping a merged
+banner opens the sheet before the next banner starts; merged names capped
+at three; per-feature Open buttons in the sheet; "New" only when the
+weakest part is never-made and below Med (an experienced crew's Med stays
+Med); the short gain picks its format on the rounded rate (no "+10.0/h"
+overflow); badge relayout only when the count changes.
+
+**Left for later (noted by the review):** the Attention tile next to Goals
+still shows a bare number; "back 11m" has no column header for a new player
+(phones have no tooltips); `staff_overlay.gd` keeps its own "120:00"-style
+countdown; live contract countdowns over an hour now tick per minute.
+
+**Bot:** tutorial seeds 1-6: 6/6 hire a Technician via the outline, median
+8.9 sim-min. grow 120 min, 12 seeds: median gold 1614 vs 1534 on staging,
+contracts 7 vs 8 - inside noise. Note: the bot isn't deterministic per seed
+(the same seed gave 630-2304 gold on staging across runs), so compare
+medians of 12+ seeds, not single seeds.

@@ -134,20 +134,22 @@ func _offer_familiarity_percent(offer: Contract) -> float:
 
 
 ## Risk comes from the WEAKEST line item, so one hard part can't hide behind
-## easy ones on the same order. A part the shop has never made reads "New"
-## (neutral), not red "High": every first offer is new, and the coach calls
-## new work the right start (review-1 #2). Derived from the shop's own
-## stars only - no timers or cached state - so it can't flip back on a
-## later refresh.
+## easy ones on the same order. A weakest part the shop has never made reads
+## "New" (neutral grey), not red "High": every first offer is new, and the
+## coach calls new work the right start (review-1 #2). A never-made part
+## that an experienced crew already lifts to Med keeps Med. Derived from
+## current familiarity only - no timers or cached state - so it can't flip
+## back on a later refresh.
 func _offer_risk(offer: Contract) -> Array:
 	var weakest := 100.0
-	var all_new := not offer.line_items.is_empty()
+	var weakest_is_new := false
 	for li in offer.line_items:
-		weakest = minf(weakest, GameData.geometry_familiarity_percent(li.geometry_name))
-		if GameData.shop_familiarity_stars(li.geometry_name) > 0.0:
-			all_new = false
-	if all_new:
-		return ["New", "info"]
+		var pct := GameData.geometry_familiarity_percent(li.geometry_name)
+		if pct < weakest:
+			weakest = pct
+			weakest_is_new = GameData.shop_familiarity_stars(li.geometry_name) <= 0.0
+	if weakest_is_new and weakest < GameData.PRODUCTION_FAMILIARITY_PERCENT * 0.5:
+		return ["New", "text_dim"]
 	if weakest >= GameData.PRODUCTION_FAMILIARITY_PERCENT:
 		return ["Low", "good"]
 	if weakest >= GameData.PRODUCTION_FAMILIARITY_PERCENT * 0.5:
