@@ -103,8 +103,11 @@ func _strategy_popup_open() -> bool:
 	return _strategy_option != null and _strategy_option.get_popup().visible
 
 
+## Same as Contracts: "2h 00m" from an hour up, "45:30" below.
 func _format_time(seconds: float) -> String:
 	var total := int(seconds)
+	if total >= 3600:
+		return "%dh %02dm" % [total / 3600, (total % 3600) / 60]
 	return "%d:%02d" % [total / 60, total % 60]
 
 
@@ -263,12 +266,12 @@ func _update_applicant_row(row: ApplicantRow) -> void:
 	# What the hire buys (design doc 31.4 #5). Engineers don't move parts.
 	var wage_note := "Wage is paid at each factory level-up."
 	if applicant.is_engineer:
-		row.gain_label.text = "learning"
+		row.gain_label.text = "faster learning\nmoves no parts"
 		UiKit.set_label_color(row.gain_label, "info")
 		row.hire_button.tooltip_text = UiText.tip("Engineers own contracts: they diagnose defects and teach more per trial. They don't add parts/h. %s" % wage_note)
 	else:
 		var gain := GameData.purchase_gain({"technicians": 1}, applicant.hire_cost)
-		row.gain_label.text = GameData.purchase_gain_short(gain)
+		row.gain_label.text = GameData.purchase_gain_two_line(gain)
 		UiKit.set_label_color(row.gain_label, "good" if gain.payback_minutes >= 0.0 else "text_dim")
 		row.hire_button.tooltip_text = UiText.tip("%s. %s" % [GameData.purchase_gain_text(gain), wage_note])
 

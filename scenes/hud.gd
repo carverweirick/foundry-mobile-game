@@ -100,6 +100,7 @@ var coach_rect: Rect2 = Rect2()
 var _goals_button: Button
 var _goals_count_label: Label
 var _goals_badge: PanelContainer
+var _attention_badge: PanelContainer
 var _goals_badge_label: Label
 var _goals_overlay: OverlayBase = null
 var _banner: PanelContainer
@@ -221,12 +222,8 @@ func _process(delta: float) -> void:
 	# The tile always says "Goals"; rewards waiting to be claimed show as a
 	# gold count badge on its corner (a bare "2" in place of the word read
 	# as a mystery number).
-	var claimable := Progression.claimable_goal_count()
-	_goals_badge.visible = claimable > 0 and _goals_button.visible
-	if claimable > 0 and _goals_badge_label.text != str(claimable):
-		_goals_badge_label.text = str(claimable)
-		_goals_badge.reset_size()
-		_goals_badge.position = Vector2(_goals_button.size.x - _goals_badge.size.x + 3.0, -4.0).round()
+	_set_badge(_goals_badge, _goals_button, Progression.claimable_goal_count())
+	_set_badge(_attention_badge, _attention_button, _attention_items.size())
 
 
 func _on_currency_changed(new_amount: int) -> void:
@@ -283,13 +280,15 @@ func _modal_open() -> bool:
 
 
 func _build_attention() -> void:
-	_attention_button = _make_rail_tile("0", "attention", 20.0)
+	# Says what it is ("To do"); the count of needs is a badge, like Goals'.
+	_attention_button = _make_rail_tile("To do", "attention", 20.0)
 	_attention_button.tooltip_text = UiText.tip("Jump to the next thing that needs you")
 	_attention_button.focus_mode = Control.FOCUS_NONE
 	_attention_button.size = ATTENTION_SIZE
 	_attention_count_label = _attention_button.get_child(0).get_child(1)
 	_attention_button.pressed.connect(_on_attention_pressed)
 	add_child(_attention_button)
+	_attention_badge = _make_count_badge(_attention_button)
 	# Same white-on-black-outline treatment as the floor's station labels, so
 	# it reads over any floor tile without a panel behind it.
 	_attention_toast = Label.new()
@@ -311,22 +310,39 @@ func _build_goals_tile() -> void:
 	if not _goals_count_label is Label:
 		_goals_count_label = Label.new()
 	add_child(_goals_button)
-	_goals_badge = PanelContainer.new()
-	_goals_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var badge_style := StyleBoxFlat.new()
-	badge_style.bg_color = UiKit.c("gold")
-	badge_style.set_corner_radius_all(2)
-	badge_style.content_margin_left = 3.0
-	badge_style.content_margin_right = 3.0
-	badge_style.content_margin_top = 0.0
-	badge_style.content_margin_bottom = 0.0
-	_goals_badge.add_theme_stylebox_override("panel", badge_style)
-	_goals_badge_label = UiKit.label("", UiKit.FONT_SMALL)
-	_goals_badge_label.add_theme_color_override("font_color", Color(0.08, 0.07, 0.05))
-	_goals_badge_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_goals_badge.add_child(_goals_badge_label)
-	_goals_badge.visible = false
-	_goals_button.add_child(_goals_badge)
+	_goals_badge = _make_count_badge(_goals_button)
+	_goals_badge_label = _goals_badge.get_child(0)
+
+
+## A small gold count badge for a rail tile's top-right corner (Goals, To do).
+func _make_count_badge(tile: Button) -> PanelContainer:
+	var badge := PanelContainer.new()
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style := StyleBoxFlat.new()
+	style.bg_color = UiKit.c("gold")
+	style.set_corner_radius_all(2)
+	style.content_margin_left = 3.0
+	style.content_margin_right = 3.0
+	style.content_margin_top = 0.0
+	style.content_margin_bottom = 0.0
+	badge.add_theme_stylebox_override("panel", style)
+	var label := UiKit.label("", UiKit.FONT_SMALL)
+	label.add_theme_color_override("font_color", Color(0.08, 0.07, 0.05))
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	badge.add_child(label)
+	badge.visible = false
+	tile.add_child(badge)
+	return badge
+
+
+## Shows `count` on a tile's badge (hidden at 0); relayout only on change.
+func _set_badge(badge: PanelContainer, tile: Button, count: int) -> void:
+	var label: Label = badge.get_child(0)
+	badge.visible = count > 0 and tile.visible
+	if count > 0 and label.text != str(count):
+		label.text = str(count)
+		badge.reset_size()
+		badge.position = Vector2(tile.size.x - badge.size.x - 1.0, -4.0).round() # inside the tile: tiles sit close together
 
 
 ## Called by main.gd once the Goals overlay exists.
@@ -482,7 +498,6 @@ func _on_goal_completed(goal: Dictionary) -> void:
 
 func _refresh_attention() -> void:
 	_attention_items = Attention.collect()
-	_attention_count_label.text = str(_attention_items.size())
 	_attention_button.disabled = _attention_items.is_empty()
 
 
